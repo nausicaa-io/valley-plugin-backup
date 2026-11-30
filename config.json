@@ -755,6 +755,10 @@
                   "type": "integer",
                   "minimum": 0
                 },
+                "deleted": {
+                  "type": "integer",
+                  "minimum": 0
+                },
                 "copied": {
                   "type": "integer",
                   "minimum": 0
@@ -1700,6 +1704,10 @@
                           "type": "integer",
                           "minimum": 0
                         },
+                        "deleted": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
                         "copied": {
                           "type": "integer",
                           "minimum": 0
@@ -1814,6 +1822,10 @@
                       "minimum": 0
                     },
                     "archived": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "deleted": {
                       "type": "integer",
                       "minimum": 0
                     },

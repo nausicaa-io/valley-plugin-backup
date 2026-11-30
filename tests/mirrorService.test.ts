@@ -67,6 +67,65 @@ describe('runMirror', () => {
     }
   })
 
+  it('backs up another realm\'s plugin databases with their journals, and the open realm\'s from its snapshot only', async () => {
+    const root = await fs.mkdtemp(join(tmpdir(), 'mirror-datasets-'))
+    const source = join(root, 'source')
+    const destination = join(root, 'destination')
+    const db = (realm: string, name: string) => join(source, realm, '.valley/plugins/data/demo', name)
+    try {
+      for (const realm of ['other', 'open']) {
+        await fs.mkdir(join(source, realm, '.valley/plugins/data/demo'), { recursive: true })
+        await fs.writeFile(db(realm, 'data.sqlite'), `${realm} live database`)
+        await fs.writeFile(db(realm, 'data.sqlite-wal'), `${realm} journal`)
+        await fs.writeFile(db(realm, 'data.sqlite-shm'), `${realm} index`)
+      }
+      await fs.mkdir(join(source, '.valley/plugins/data/top'), { recursive: true })
+      await fs.writeFile(join(source, '.valley/plugins/data/top/data.sqlite'), 'top-level database of a realm that is not open')
+      const staged = join(root, 'snapshot/open.sqlite')
+      await fs.mkdir(join(root, 'snapshot'))
+      await fs.writeFile(staged, 'consistent snapshot')
+      const original = db('open', 'data.sqlite')
+      const owned = mirrorFixture()
+      const service = createMirrorService({ ...owned, prepareStorageSnapshots: async () => ({ stagingRoot: join(root, 'snapshot'), files: new Map([[original, staged]]), excluded: [original, `${original}-wal`, `${original}-shm`] }) })
+      const plan: MirrorPlan = { label: 'Datasets', retention: null, trashPath: '', logDirectory: '', masterLog: '', noArchive: true, mappings: [{ source, destination, exclude: [] }] }
+      expect(await service.runMirror(plan, () => {})).toMatchObject({ ok: true })
+      const copy = (realm: string, name: string) => fs.readFile(join(destination, realm, '.valley/plugins/data/demo', name), 'utf-8').catch(() => null)
+      expect(await copy('other', 'data.sqlite')).toBe('other live database')
+      expect(await copy('other', 'data.sqlite-wal')).toBe('other journal')
+      expect(await copy('other', 'data.sqlite-shm')).toBe('other index')
+      expect(await copy('open', 'data.sqlite')).toBe('consistent snapshot')
+      expect(await copy('open', 'data.sqlite-wal')).toBeNull()
+      expect(await copy('open', 'data.sqlite-shm')).toBeNull()
+      expect(await fs.readFile(join(destination, '.valley/plugins/data/top/data.sqlite'), 'utf-8')).toBe('top-level database of a realm that is not open')
+    } finally {
+      await fs.rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('reports deletions without an archive in the result, the log and the master log', async () => {
+    const root = await fs.mkdtemp(join(tmpdir(), 'mirror-deleted-'))
+    const source = join(root, 'source')
+    const destination = join(root, 'destination')
+    const masterLog = join(root, 'master.log')
+    try {
+      await fs.mkdir(join(destination, 'old'), { recursive: true })
+      await fs.mkdir(source, { recursive: true })
+      await fs.writeFile(join(source, 'keep.md'), 'k')
+      await fs.writeFile(join(destination, 'old/a.md'), 'a')
+      await fs.writeFile(join(destination, 'gone.md'), 'g')
+      const plan: MirrorPlan = { label: 'No archive', retention: null, trashPath: '', logDirectory: '', masterLog, noArchive: true, mappings: [{ source, destination, exclude: [] }] }
+      const lines: string[] = []
+      const mappings: Array<{ status: string; deleted?: number }> = []
+      expect(await runMirror(plan, (line) => lines.push(line), () => {}, (m) => mappings.push(m))).toMatchObject({ ok: true, archived: 0, deleted: 3, copied: 1 })
+      expect(lines.join('\n')).toContain('[OK] source — 1 copied, 3 deleted.')
+      expect(lines.join('\n')).toMatch(/SESSION COMPLETE \| \d+s \| 1 copied \| 3 deleted \| 0 error/)
+      expect(mappings.at(-1)).toMatchObject({ status: 'done', deleted: 3 })
+      expect(await fs.readFile(masterLog, 'utf-8')).toContain('copied=1 archived=0 deleted=3 errors=0')
+    } finally {
+      await fs.rm(root, { recursive: true, force: true })
+    }
+  })
+
   it('checks and mirrors two independent source folders in one profile', async () => {
     const root = await fs.mkdtemp(join(tmpdir(), 'mirror-two-folders-'))
     const realm = join(root, 'realm')

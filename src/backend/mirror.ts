@@ -54,6 +54,8 @@ export interface MirrorOptions {
   freeBytes?: () => Promise<number | null>
   /** Use the host's native mirror when it has one; only for an external destination. */
   native?: boolean
+  /** The caller reports the planned paths, so the native mirror is used only on a host that returns them. */
+  needsPlan?: boolean
 }
 
 export interface MirrorTick {
@@ -67,6 +69,8 @@ export interface MirrorOutcome extends MirrorChanges {
   cancelled?: boolean
   /** Files moved into `backupDir` — what the UI reports as "archived". */
   archived: number
+  /** Entries removed without an escrow (no `backupDir`) — what the UI reports as "deleted". */
+  removed: number
   /** Files and links written into the destination. */
   copied: number
   /** Bytes of the files written into the destination. */
@@ -94,6 +98,9 @@ export function globMatch(text: string, pattern: string): boolean {
 }
 
 const compiledGlobs = new Map<string, RegExp>()
+
+/** AppleDouble sidecars and stale staged copies: excluded, but never a reason to keep a doomed folder. */
+const isJunk = (name: string): boolean => name.startsWith('._') || name.endsWith(STAGED_SUFFIX)
 
 /** Whether a source-relative path is excluded. Trailing-slash form matches dirs. */
 export function isExcluded(relPath: string, excludes: readonly string[]): boolean {
@@ -265,6 +272,8 @@ interface DirPair {
   key: string
   src: string | null
   dest: string | null
+  /** Key of the topmost destination-only folder at or above this one, which the plan deletes. */
+  doomed?: string
 }
 
 /**
@@ -303,17 +312,20 @@ async function walk<T>(start: T[], width: number, visit: (item: T, push: (item: 
 
 /** The host's native mirror, with this engine's refusals, log lines and progress. Null where the host has none. */
 async function nativeMirror(fs: StorageFs, opts: MirrorOptions, onLine: (line: string) => void, onProgress: (progress: MirrorTick) => void): Promise<MirrorOutcome | null> {
-  const free = opts.freeBytes ? await opts.freeBytes() : null
+  const dryRun = opts.dryRun === true
+  const free = opts.freeBytes && !dryRun ? await opts.freeBytes() : null
   fs.assertActive()
   const job = await fs.startNativeMirror({
     source: opts.source, destination: opts.destination,
-    ...(opts.backupDir ? { backupDir: opts.backupDir } : {}),
+    ...(opts.backupDir && !dryRun ? { backupDir: opts.backupDir } : {}),
     exclude: opts.exclude.map((pattern) => pattern.normalize('NFC')),
     overrides: [...(opts.sourceOverrides ?? [])],
-    ...(free === null ? {} : { freeBytes: free })
+    ...(free === null ? {} : { freeBytes: free }),
+    ...(dryRun ? { dryRun } : {}),
+    ...(opts.needsPlan || dryRun ? { needsPlan: true } : {})
   })
   if (!job) return null
-  const empty = { archived: 0, copied: 0, bytes: 0, creates: [], updates: [], deletes: [] }
+  const empty = { archived: 0, removed: 0, copied: 0, bytes: 0, creates: [], updates: [], deletes: [] }
   let cancelling = false
   for (;;) {
     const poll = await job.poll()
@@ -337,7 +349,10 @@ async function nativeMirror(fs: StorageFs, opts: MirrorOptions, onLine: (line: s
           : t('backend.sourceUnavailable', { path: opts.source })
         return { ok: false, ...empty, errors: [message], message }
       }
-      const counts = { archived: outcome.archived, copied: outcome.copied, bytes: outcome.bytes, creates: [], updates: [], deletes: [] }
+      const counts = {
+        archived: outcome.archived, removed: outcome.removed ?? 0, copied: outcome.copied, bytes: outcome.bytes,
+        creates: outcome.creates ?? [], updates: outcome.updates ?? [], deletes: outcome.deletes ?? []
+      }
       if (outcome.cancelled) return { ok: false, cancelled: true, ...counts, errors: outcome.errors, message: new MirrorCancelled().message }
       if (outcome.failed) return { ok: false, ...counts, errors: outcome.errors, message: t('backend.itemsFailed', { count: outcome.failed, error: outcome.errors[0] }) }
       return { ok: true, ...counts, errors: [] }
@@ -370,7 +385,7 @@ export function createMirrorEngine(fs: StorageFs) {
     onLine: (line: string) => void = () => {},
     onProgress: (progress: MirrorTick) => void = () => {}
   ): Promise<MirrorOutcome> {
-    if (opts.native && !opts.dryRun) {
+    if (opts.native) {
       const outcome = await nativeMirror(fs, opts, onLine, onProgress)
       if (outcome) return outcome
     }
@@ -378,12 +393,13 @@ export function createMirrorEngine(fs: StorageFs) {
     const exclude = opts.exclude.map((pattern) => pattern.normalize('NFC'))
     const sourceOverrides = opts.sourceOverrides ? new Map(opts.sourceOverrides) : undefined
     let archived = 0
+    let removed = 0
     let copied = 0
     let copiedBytes = 0
     let failed = 0
     const plan: MirrorChanges = { creates: [], updates: [], deletes: [] }
     const errors: string[] = []
-    const empty = { archived: 0, copied: 0, bytes: 0, creates: [], updates: [], deletes: [] }
+    const empty = { archived: 0, removed: 0, copied: 0, bytes: 0, creates: [], updates: [], deletes: [] }
     const fail = (message: string): void => {
       failed++
       if (errors.length < ERRORS_KEPT) errors.push(message)
@@ -413,7 +429,7 @@ export function createMirrorEngine(fs: StorageFs) {
      * to change things. Otherwise a vanished folder reads as empty and an
      * unreadable one is reported, which makes the survey refuse the run.
      */
-    const list = async (root: string, rel: string, key: string, strict: boolean, withStaged: boolean): Promise<Map<string, Entry> | null> => {
+    const list = async (root: string, rel: string, key: string, strict: boolean, withStaged: boolean, pins?: { pinned: boolean }): Promise<Map<string, Entry> | null> => {
       const entries = new Map<string, Entry>()
       const path = absolute(root, rel)
       const stagedOnly = withStaged && staged.has(key)
@@ -426,7 +442,10 @@ export function createMirrorEngine(fs: StorageFs) {
         for (const dirent of await fs.readdir(path, { withFileTypes: true })) {
           await breathe()
           const name = dirent.name.normalize('NFC')
-          if (isExcluded(childOf(key, name), exclude)) continue
+          if (isExcluded(childOf(key, name), exclude)) {
+            if (pins && !isJunk(dirent.name)) pins.pinned = true
+            continue
+          }
           const entryRel = childOf(rel, dirent.name)
           if (dirent.isSymbolicLink()) {
             try {
@@ -482,9 +501,18 @@ export function createMirrorEngine(fs: StorageFs) {
         keep(plan.creates, key)
       }
       const countDelete = (key: string): void => { total.deletes++; keep(plan.deletes, key) }
+      /** Doomed folders that something excluded keeps: the plan counts them as kept. */
+      const pinnedDirs = new Set<string>()
       await walk<DirPair>([{ key: '', src: '', dest: '' }], SCAN_WORKERS, async (dir, push) => {
+        const pins = { pinned: false }
         const sourceEntries = dir.src === null ? new Map<string, Entry>() : (await list(source, dir.src, dir.key, false, true))!
-        const destEntries = dir.dest === null ? new Map<string, Entry>() : (await list(destination, dir.dest, dir.key, false, false))!
+        const destEntries = dir.dest === null ? new Map<string, Entry>() : (await list(destination, dir.dest, dir.key, false, false, pins))!
+        if (pins.pinned && dir.doomed !== undefined) {
+          for (let at = dir.key; ; at = at.slice(0, at.lastIndexOf('/'))) {
+            pinnedDirs.add(at)
+            if (at === dir.doomed || !at.includes('/') || at.lastIndexOf('/') < dir.doomed.length) break
+          }
+        }
         if (dir.key === '') sourceRootEmpty = sourceEntries.size === 0
         let changed = false
         for (const [name, entry] of sourceEntries) {
@@ -500,7 +528,7 @@ export function createMirrorEngine(fs: StorageFs) {
             countDelete(key)
             countCreate(entry, key)
             changed = true
-            if (existing.kind === 'dir') push({ key, src: null, dest: existing.rel })
+            if (existing.kind === 'dir') push({ key, src: null, dest: existing.rel, doomed: key })
             if (entry.kind === 'dir') push({ key, src: entry.rel, dest: null })
           } else if (differs(entry, existing)) {
             total.updates++
@@ -515,7 +543,7 @@ export function createMirrorEngine(fs: StorageFs) {
           const key = childOf(dir.key, name)
           countDelete(key)
           changed = true
-          if (existing.kind === 'dir') push({ key, src: null, dest: existing.rel })
+          if (existing.kind === 'dir') push({ key, src: null, dest: existing.rel, doomed: dir.doomed ?? key })
         }
         if (changed && dir.src !== null && dir.dest !== null) {
           if (changedDirs.length < CHANGED_DIRS_KEPT) changedDirs.push(dir)
@@ -523,6 +551,10 @@ export function createMirrorEngine(fs: StorageFs) {
         }
       })
       fs.assertActive()
+      if (pinnedDirs.size) {
+        total.deletes -= pinnedDirs.size
+        plan.deletes = plan.deletes.filter((key) => !pinnedDirs.has(key))
+      }
       plan.creates.sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b))
       plan.deletes.sort((a, b) => b.split('/').length - a.split('/').length || a.localeCompare(b))
       plan.updates.sort()
@@ -538,7 +570,7 @@ export function createMirrorEngine(fs: StorageFs) {
         return { ok: false, ...empty, errors: [message], message }
       }
 
-      if (dryRun) return { ok: true, archived: 0, copied: 0, bytes: 0, errors: [], ...plan }
+      if (dryRun) return { ok: true, archived: 0, removed: 0, copied: 0, bytes: 0, errors: [], ...plan }
 
       const files = { done: 0, total: total.creates + total.updates + total.deletes }
       const bytes = { done: 0, total: total.bytes }
@@ -589,7 +621,7 @@ export function createMirrorEngine(fs: StorageFs) {
         if (err instanceof MirrorCancelled) throw err
         const message = err instanceof Error ? err.message : String(err)
         onLine(`  [!] ${message}`)
-        return { ok: false, archived, copied, bytes: copiedBytes, ...plan, errors: [message], message }
+        return { ok: false, archived, removed, copied, bytes: copiedBytes, ...plan, errors: [message], message }
       }
 
       const escrowDirs = new Set<string>()
@@ -613,7 +645,11 @@ export function createMirrorEngine(fs: StorageFs) {
           for (const dirent of listing) {
             await breathe()
             const childKey = childOf(dir.key, dirent.name.normalize('NFC'))
-            if (isExcluded(childKey, exclude)) return { entries, pinned: true }
+            if (isExcluded(childKey, exclude)) {
+              // Junk goes along with its folder, uncounted, as the run tool does.
+              if (isJunk(dirent.name)) continue
+              return { entries, pinned: true }
+            }
             entries++
             if (dirent.isDirectory()) pending.push({ rel: childOf(dir.rel, dirent.name), key: childKey })
           }
@@ -624,9 +660,9 @@ export function createMirrorEngine(fs: StorageFs) {
       const removeFromDestination = async (entry: Entry, key: string): Promise<void> => {
         const { entries, pinned } = entry.kind === 'dir' ? await inspectDoomed(entry.rel, key) : { entries: 1, pinned: false }
         if (pinned) {
+          // A pinned folder stays; the plan counted it as kept, so it adds no progress.
           const children = await list(destination, entry.rel, key, true, false)
           for (const [name, child] of children ?? []) await removeFromDestination(child, childOf(key, name))
-          tick(1, 0)
           return
         }
         await attempt(entry.rel, async () => {
@@ -636,6 +672,7 @@ export function createMirrorEngine(fs: StorageFs) {
             onLine(t('backend.archiveLine', { path: entry.rel }))
           } else {
             await fs.rm(absolute(destination, entry.rel), { recursive: true, force: true })
+            removed += entries
           }
           onLine(t('backend.deleteLine', { path: entry.rel }))
         }, entries)
@@ -701,14 +738,14 @@ export function createMirrorEngine(fs: StorageFs) {
 
       fs.assertActive()
       onProgress({ percent: 100, files: { ...files }, bytes: { ...bytes } })
-      const counts = { archived, copied, bytes: copiedBytes }
+      const counts = { archived, removed, copied, bytes: copiedBytes }
       if (failed) {
         return { ok: false, ...counts, ...plan, errors, message: t('backend.itemsFailed', { count: failed, error: errors[0] }) }
       }
       return { ok: true, ...counts, ...plan, errors }
     } catch (error) {
       if (!(error instanceof MirrorCancelled)) throw error
-      return { ok: false, cancelled: true, archived, copied, bytes: copiedBytes, ...plan, errors, message: error.message }
+      return { ok: false, cancelled: true, archived, removed, copied, bytes: copiedBytes, ...plan, errors, message: error.message }
     }
   }
 }

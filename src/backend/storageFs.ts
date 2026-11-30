@@ -10,10 +10,16 @@ export interface NativeMirrorOutcome {
   cancelled: boolean
   refusal?: { code: 'sourceNotFolder' | 'sourceUnreadable' | 'emptySource' | 'notEnoughSpace'; error?: string; count?: number; needed?: number; free?: number }
   archived: number
+  /** Hosts with `lists` only: entries removed without an escrow. */
+  removed?: number
   copied: number
   bytes: number
   failed: number
   errors: string[]
+  /** Hosts with `lists` only: the planned NFC paths, each list capped by the host. */
+  creates?: string[]
+  updates?: string[]
+  deletes?: string[]
 }
 export interface NativeMirrorPoll {
   scanning: boolean
@@ -25,11 +31,17 @@ export interface NativeMirrorPoll {
   lines: string[]
   outcome?: NativeMirrorOutcome
 }
-export interface NativeMirrorInput { source: string; destination: string; backupDir?: string; exclude: string[]; overrides: Array<[string, string]>; freeBytes?: number }
+export interface NativeMirrorInput {
+  source: string; destination: string; backupDir?: string; exclude: string[]; overrides: Array<[string, string]>; freeBytes?: number
+  /** Plan only; needs a host that reports plans, else the caller falls back. */
+  dryRun?: boolean
+  /** The caller needs the planned paths: a host that does not report them is not used. */
+  needsPlan?: boolean
+}
 export interface NativeMirror { poll(): Promise<NativeMirrorPoll>; cancel(): Promise<void> }
 /** Present on hosts newer than the vendored SDK; every use checks for it. */
 interface NativeMirrorStorage {
-  mirrorStart?(input: unknown): Promise<{ id: string }>
+  mirrorStart?(input: unknown): Promise<{ id: string; lists?: boolean }>
   mirrorPoll?(id: string): Promise<NativeMirrorPoll>
   mirrorCancel?(id: string): Promise<void>
 }
@@ -162,20 +174,32 @@ export function createStorageSession(storage: PluginStorageApi, signal?: AbortSi
   async function startNativeMirror(input: NativeMirrorInput): Promise<NativeMirror | null> {
     const native = storage as PluginStorageApi & NativeMirrorStorage
     if (typeof native.mirrorStart !== 'function') return null
+    let started: { id: string; lists?: boolean }
     try {
-      const { id } = await accepted(() => native.mirrorStart!({
-        source: location(input.source), destination: location(input.destination, true),
+      started = await accepted(() => native.mirrorStart!({
+        source: location(input.source), destination: location(input.destination, !input.dryRun),
         ...(input.backupDir ? { backupDir: location(input.backupDir, true) } : {}),
         exclude: input.exclude,
         overrides: input.overrides.map(([rel, path]) => ({ rel, location: location(path) })),
-        ...(input.freeBytes === undefined ? {} : { freeBytes: input.freeBytes })
+        ...(input.freeBytes === undefined ? {} : { freeBytes: input.freeBytes }),
+        ...(input.dryRun ? { dryRun: true } : {})
       }))
-      return { poll: () => accepted(() => native.mirrorPoll!(id), 'finish'), cancel: () => accepted(() => native.mirrorCancel!(id), 'finish') }
     } catch (error) {
+      if (error instanceof MirrorCancelled) throw error
       const code = (error as { code?: unknown } | null)?.code
-      if (code === 'NATIVE_UNAVAILABLE' || code === 'NATIVE_MIRROR_UNSUPPORTED') return null
+      // A host from before plans refuses the `dryRun` field; the TS engine plans instead.
+      if (code === 'NATIVE_UNAVAILABLE' || code === 'NATIVE_MIRROR_UNSUPPORTED' || input.dryRun) return null
       throw error
     }
+    const { id } = started
+    const poll = (): Promise<NativeMirrorPoll> => accepted(() => native.mirrorPoll!(id), 'finish')
+    if (input.needsPlan && !started.lists) {
+      // This host would not report the plan. Its survey changes nothing, so stop it there and let the TS engine run.
+      await accepted(() => native.mirrorCancel!(id), 'finish')
+      while (!(await poll()).outcome) await new Promise<void>((resume) => setTimeout(resume, 20))
+      return null
+    }
+    return { poll, cancel: () => accepted(() => native.mirrorCancel!(id), 'finish') }
   }
   async function revealStorage(path: string): Promise<void> { await accepted(() => storage.reveal(location(path))) }
   const restoringRealm = (mapping: MirrorMapping): boolean => Boolean(restoreRealm && normalize(mapping.source) === normalize(restoreRealm.path))

@@ -15,8 +15,7 @@ const localDateKey = (value: Date): string => `${value.getFullYear()}-${pad2(val
 import {
   CACHE_DIR,
   PLUGIN_CACHE_DATABASE,
-  PLUGIN_DATA_DIR,
-  PLUGIN_DURABLE_DATABASE
+  PLUGIN_DATA_DIR
 } from '@valley/plugin-sdk/paths'
 import { STAGED_SUFFIX, createMirrorEngine } from './mirror'
 import { MirrorCancelled } from './jobLifetime'
@@ -24,14 +23,17 @@ import type { StorageSession } from './storageFs'
 import { ARCHIVE_DIR, createArchiveRetention } from './retention'
 export { ARCHIVE_DIR, planMirrorRetention, type RetentionPlan, type PruneResult } from './retention'
 
+/**
+ * Built-in excludes. Durable plugin databases are not among them: the open realm's are replaced
+ * by the dataset snapshot, whose `excluded` list names each original with its `-wal` and `-shm`
+ * wherever that realm sits in the source (see withSnapshotExcludes), and any other realm's are
+ * copied with their journals.
+ */
 const mirrorExcludes = (exclude: readonly string[]): string[] => [
   ...exclude,
   `${ARCHIVE_DIR}/`,
   `${CACHE_DIR}/`,
   `${CACHE_DIR}/*`,
-  `${PLUGIN_DATA_DIR}/*/${PLUGIN_DURABLE_DATABASE}`,
-  `${PLUGIN_DATA_DIR}/*/${PLUGIN_DURABLE_DATABASE}-wal`,
-  `${PLUGIN_DATA_DIR}/*/${PLUGIN_DURABLE_DATABASE}-shm`,
   `${PLUGIN_DATA_DIR}/*/${PLUGIN_CACHE_DATABASE}`,
   `${PLUGIN_DATA_DIR}/*/${PLUGIN_CACHE_DATABASE}-wal`,
   `${PLUGIN_DATA_DIR}/*/${PLUGIN_CACHE_DATABASE}-shm`,
@@ -43,6 +45,7 @@ const mirrorExcludes = (exclude: readonly string[]): string[] => [
   `*/${ARCHIVE_DIR}/`,
   // Another realm inside this source has no dataset snapshot, so its durable
   // databases and their journals are copied as they are; only its caches go.
+  // The open realm nested in the source is covered by the snapshot's excludes.
   `*/${CACHE_DIR}/`,
   `*/${CACHE_DIR}/*`,
   `*/${PLUGIN_DATA_DIR}/*/${PLUGIN_CACHE_DATABASE}`,
@@ -183,7 +186,11 @@ export function createMirrorService(
           destination: mapping.source,
           exclude: mirrorExcludes([...withSnapshotExcludes(mapping, snapshots.excluded).exclude, ...excluded]),
           backupDir: opts.dryRun ? undefined : opts.escrowDir,
-          dryRun: opts.dryRun
+          dryRun: opts.dryRun,
+          // An external target restores natively; the host refuses a realm target, which the
+          // TS engine then writes through the file queue and recovery journal.
+          native: true,
+          needsPlan: true
         },
         onLine
       )
@@ -288,6 +295,8 @@ export function createMirrorService(
   interface MappingOutcome {
     cancelled?: boolean
     archived: number
+    /** Entries deleted without an archive. */
+    deleted: number
     copied: number
     bytes: number
     /** Individual entries the engine could not handle. */
@@ -348,7 +357,7 @@ export function createMirrorService(
       onLine,
       onTick
     )
-    const counts = { archived: outcome.archived, copied: outcome.copied, bytes: outcome.bytes }
+    const counts = { archived: outcome.archived, deleted: outcome.removed, copied: outcome.copied, bytes: outcome.bytes }
     if (!outcome.ok) {
       return {
         cancelled: outcome.cancelled,
@@ -414,11 +423,12 @@ export function createMirrorService(
     }
     let stagingRoot: string | null = null
     let archived = 0
+    let deleted = 0
     let copied = 0
     let bytes = 0
     let errors = 0
     let failedItems = 0
-    const totals = () => ({ archived, copied, bytes, errors, failedItems })
+    const totals = () => ({ archived, deleted, copied, bytes, errors, failedItems })
     try {
       storage.assertActive()
       if (config.mappings.length === 0) {
@@ -504,6 +514,7 @@ export function createMirrorService(
           })
         })
         archived += outcome.archived
+        deleted += outcome.deleted
         copied += outcome.copied
         bytes += outcome.bytes
         failedItems += outcome.failedItems
@@ -516,14 +527,18 @@ export function createMirrorService(
             ...mappingBase,
             status: 'failed',
             archived: outcome.archived,
+            deleted: outcome.deleted,
             failedItems: outcome.failedItems,
             message: outcome.error
           })
           errors++
           continue
         }
-        onMapping({ ...mappingBase, status: 'done', archived: outcome.archived })
-        emitLine(t('backend.mappingDone', { folder, copied: outcome.copied, archived: outcome.archived }))
+        onMapping({ ...mappingBase, status: 'done', archived: outcome.archived, deleted: outcome.deleted })
+        // A run without an archive deletes instead, and says so like the run tool does.
+        emitLine(outcome.deleted && !outcome.archived
+          ? t('backend.mappingDoneDeleted', { folder, copied: outcome.copied, deleted: outcome.deleted })
+          : t('backend.mappingDone', { folder, copied: outcome.copied, archived: outcome.archived }))
       }
 
       // Drop an empty timestamp trash dir (nothing was archived this run).
@@ -553,12 +568,14 @@ export function createMirrorService(
       storage.assertActive()
       const durationSec = Math.round((Date.now() - started) / 1000)
       emitLine(
-        t('backend.complete', { seconds: durationSec, copied, archived, errors }) +
+        (deleted && !archived
+          ? t('backend.completeDeleted', { seconds: durationSec, copied, deleted, errors })
+          : t('backend.complete', { seconds: durationSec, copied, archived, errors })) +
           (failedItems ? t('backend.failedCount', { count: failedItems }) : '')
       )
       const logs = await Promise.allSettled([
         sessionLog.close(),
-        appendMasterLog(config.noLogs ? '' : config.masterLog, ts, durationSec, copied, archived, errors)
+        appendMasterLog(config.noLogs ? '' : config.masterLog, ts, durationSec, copied, archived, deleted, errors)
       ])
       const failure = logs.find((result) => result.status === 'rejected')
       if (failure?.status === 'rejected') throw failure.reason
@@ -584,12 +601,13 @@ export function createMirrorService(
     durationSec: number,
     copied: number,
     archived: number,
+    deleted: number,
     errors: number
   ): Promise<void> {
     if (!masterLog) return
     try {
       await fs.mkdir(dirname(masterLog), { recursive: true })
-      const line = `${ts} [INFO] duration=${durationSec}s copied=${copied} archived=${archived} errors=${errors}\n`
+      const line = `${ts} [INFO] duration=${durationSec}s copied=${copied} archived=${archived}${deleted ? ` deleted=${deleted}` : ''} errors=${errors}\n`
       await fs.appendFile(masterLog, line)
     } catch {
       storage.assertActive()

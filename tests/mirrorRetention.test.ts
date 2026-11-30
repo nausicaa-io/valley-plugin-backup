@@ -42,6 +42,14 @@ describe('planMirrorRetention', () => {
     expect(plan.drop).toContain(stamp(71))
   })
 
+  it('prunes restore escrows as their own series', () => {
+    const backups = [stamp(1), stamp(40), stamp(40, 9)]
+    const restores = [`restore-${stamp(2)}`, `restore-${stamp(40)}`, `restore-${stamp(40, 9)}`, `restore-${stamp(200)}`]
+    const plan = planMirrorRetention([...backups, ...restores], NOW, RETENTION)
+    expect(plan.keep.sort()).toEqual([stamp(1), stamp(40), `restore-${stamp(2)}`, `restore-${stamp(40)}`].sort())
+    expect(plan.drop.sort()).toEqual([stamp(40, 9), `restore-${stamp(40, 9)}`, `restore-${stamp(200)}`].sort())
+  })
+
   it('never touches names that are not timestamp-shaped', () => {
     const plan = planMirrorRetention(['wichtig', 'Fotos-Archiv', '2026-13-99_99-99-99x'], NOW, RETENTION)
     expect(plan.keep).toEqual([])

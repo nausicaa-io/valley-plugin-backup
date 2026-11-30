@@ -54,6 +54,8 @@ export interface MirrorMappingResult {
   status: 'running' | 'done' | 'failed' | 'skipped' | 'stopped'
   /** Files moved to trash for this mapping (when `done`). */
   archived?: number
+  /** Entries deleted without an archive for this mapping. */
+  deleted?: number
   /** Individual entries the engine could not handle (when `failed`). */
   failedItems?: number
   /** Friendly reason when skipped/failed. */
@@ -97,6 +99,8 @@ export interface MirrorResult {
   mappings: number
   /** Files moved to the timestamped trash dir (mirror "backing up" lines). */
   archived: number
+  /** Entries deleted without an archive (a profile with the archive switched off). */
+  deleted?: number
   /** Files and links written to a destination (new or changed). */
   copied?: number
   /** Bytes of the files written to a destination. */

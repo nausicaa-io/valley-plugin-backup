@@ -7,6 +7,7 @@ import { join } from 'path'
 import { createMirrorEngine } from '../src/backend/mirror'
 import { MirrorCancelled } from '../src/backend/jobLifetime'
 import { createMirrorService } from '../src/backend/mirrorService'
+import { createStorageSession } from '../src/backend/storageFs'
 const fixture = mirrorFixture()
 const mirrorTree = createMirrorEngine(fixture.fs)
 const { runRestore } = createMirrorService(fixture)
@@ -311,6 +312,39 @@ describe('mirrorTree', () => {
     expect(await tree(dst())).toEqual(['a.md', 'stale/', 'stale/notes.keep'])
     expect(await tree(backupDir)).toEqual(['stale/', 'stale/junk.md'])
   })
+
+  it('archives a doomed folder whole although AppleDouble or staged junk sits inside', async () => {
+    await write(join(src(), 'a.md'), 'A')
+    await write(join(dst(), 'gone/deep/._x.md'), 'sidecar')
+    await write(join(dst(), 'gone/deep/y.md.tmp.backup'), 'stale copy')
+    await write(join(dst(), 'gone/z.md'), 'Z')
+    const backupDir = join(root, 'trash/2026-06-08_11-00-00')
+    const out = await mirrorTree({ source: src(), destination: dst(), exclude: ['._*', '*/._*', '*.tmp.backup'], backupDir })
+    expect(out).toMatchObject({ ok: true, archived: 3, removed: 0 })
+    expect(await tree(dst())).toEqual(['a.md'])
+    expect(await tree(backupDir)).toEqual(['gone/', 'gone/deep/', 'gone/deep/._x.md', 'gone/deep/y.md.tmp.backup', 'gone/z.md'])
+  })
+
+  it('counts what it deletes without an archive', async () => {
+    await write(join(src(), 'a.md'), 'A')
+    await write(join(dst(), 'old/one.md'), '1')
+    await write(join(dst(), 'old/two.md'), '2')
+    await write(join(dst(), 'loose.md'), 'L')
+    expect(await mirrorTree({ source: src(), destination: dst(), exclude: [] })).toMatchObject({ ok: true, archived: 0, removed: 4 })
+    expect(await tree(dst())).toEqual(['a.md'])
+  })
+
+  it('plans a folder that an excluded file keeps as kept, not deleted', async () => {
+    await write(join(src(), 'a.md'), 'A')
+    await write(join(dst(), 'stale/inner/notes.keep'), 'keep me')
+    await write(join(dst(), 'stale/drop.md'), 'drop')
+    await write(join(dst(), 'gone/x.md'), 'x')
+    const plan = await mirrorTree({ source: src(), destination: dst(), exclude: ['*.keep'], dryRun: true })
+    expect(plan.deletes.sort()).toEqual(['gone', 'gone/x.md', 'stale/drop.md'])
+    const out = await mirrorTree({ source: src(), destination: dst(), exclude: ['*.keep'] })
+    expect(out).toMatchObject({ ok: true, removed: 3 })
+    expect(await tree(dst())).toEqual(['a.md', 'stale/', 'stale/inner/', 'stale/inner/notes.keep'])
+  })
 })
 
 describe('large trees', () => {
@@ -442,6 +476,21 @@ describe('native mirror', () => {
     expect((await run(paths)).message).toContain('7')
   })
 
+  it('plans natively and returns the host lists and removals', async () => {
+    const { run, start } = engine([{ ...idle, outcome: { ...result, archived: 0, removed: 2, copied: 0, creates: ['a'], updates: ['b'], deletes: ['c', 'c/d'] } }])
+    expect(await run({ ...paths, dryRun: true, backupDir: '/arch', freeBytes: async () => 9 })).toMatchObject({ ok: true, removed: 2, creates: ['a'], updates: ['b'], deletes: ['c', 'c/d'] })
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ dryRun: true, needsPlan: true }))
+    const request = (start.mock.calls as unknown as Array<[Record<string, unknown>]>)[0][0]
+    expect(request).not.toHaveProperty('backupDir')
+    expect(request).not.toHaveProperty('freeBytes')
+  })
+
+  it('falls back to the TS engine when the host has no native mirror for the target', async () => {
+    const { run, start } = engine([], { startNativeMirror: vi.fn(async () => null), stat: async () => { throw Object.assign(new Error('gone'), { code: 'ENOENT' }) } })
+    expect(await run({ ...paths, dryRun: true })).toMatchObject({ ok: false })
+    expect(start).not.toHaveBeenCalled()
+  })
+
   it('cancels the native job when the backup is stopped and waits for its outcome', async () => {
     let active = true
     const { run, cancel } = engine([{ ...idle }, { ...idle, outcome: { ...result, ok: false, cancelled: true } }], { assertActive: () => { if (!active) throw new MirrorCancelled() } })
@@ -483,6 +532,16 @@ describe('runRestore', () => {
       expect(restore).toHaveBeenCalledOnce()
     } finally { copy.mockRestore() }
   })
+  it('restores natively with the plan when the host has a native mirror for the target', async () => {
+    const owned = mirrorFixture()
+    const start = vi.fn(async () => ({ poll: async () => ({ scanning: false, percent: 100, filesDone: 1, filesTotal: 1, bytesDone: 1, bytesTotal: 1, lines: [], outcome: { ok: true, cancelled: false, archived: 0, removed: 0, copied: 1, bytes: 1, failed: 0, errors: [], creates: ['restored.md'], updates: [], deletes: [] } }), cancel: async () => {} }))
+    const native = new Proxy(owned.fs, { get: (target, key) => key === 'startNativeMirror' ? start : Reflect.get(target, key) })
+    const service = createMirrorService({ ...owned, fs: native })
+    const out = await service.runRestore({ source: src(), destination: dst(), exclude: [] }, { dryRun: true })
+    expect(out).toMatchObject({ ok: true, creates: ['restored.md'] })
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ source: dst(), destination: src(), dryRun: true, needsPlan: true }))
+  })
+
   it('previews the reverse direction without writing', async () => {
     await write(join(dst(), 'restored.md'), 'from backup')
 
@@ -509,5 +568,42 @@ describe('runRestore', () => {
     expect(await fs.readFile(join(escrowDir, 'restored.md'), 'utf-8')).toBe(
       'local edit to be escrowed'
     )
+  })
+})
+
+describe('host native mirror handshake', () => {
+  const plan = { label: 'x', mappings: [{ source: '/src', destination: '/dst', exclude: [] }], trashPath: '', logDirectory: '', masterLog: '', retention: null }
+  const host = (start: (input: Record<string, unknown>) => Promise<{ id: string; lists?: boolean }>) => {
+    const cancel = vi.fn(async () => {})
+    let polls = 0
+    const storage = {
+      open: vi.fn(async (input: { path: string; mode: string; kind: string }) => ({ handle: `h${input.path}${input.mode}`, path: input.path, mode: input.mode, kind: input.kind })),
+      mirrorStart: vi.fn(start),
+      mirrorPoll: vi.fn(async () => (++polls > 1 ? { lines: [], outcome: { ok: false, cancelled: true } } : { lines: [] })),
+      mirrorCancel: cancel
+    }
+    return { storage, cancel, session: createStorageSession(storage as unknown as Parameters<typeof createStorageSession>[0]) }
+  }
+
+  it('stops a host that would not report the plan before it changes anything', async () => {
+    const { storage, cancel, session } = host(async () => ({ id: 'old-host' }))
+    await session.authorizePlan(plan, 'run')
+    expect(await session.fs.startNativeMirror({ source: '/src', destination: '/dst', exclude: [], overrides: [], needsPlan: true })).toBeNull()
+    expect(cancel).toHaveBeenCalledWith('old-host')
+    expect(storage.mirrorPoll).toHaveBeenCalledTimes(2)
+  })
+
+  it('plans on a read grant and lets the TS engine plan where the host refuses the dry run', async () => {
+    const { storage, session } = host(async () => { throw Object.assign(new Error('Unrecognized key: dryRun'), { code: 'INVALID' }) })
+    await session.authorizePlan(plan, 'check')
+    expect(await session.fs.startNativeMirror({ source: '/src', destination: '/dst', exclude: [], overrides: [], dryRun: true, needsPlan: true })).toBeNull()
+    expect(storage.mirrorStart).toHaveBeenCalledWith(expect.objectContaining({ destination: { handle: 'h/dstread', path: '' }, dryRun: true }))
+  })
+
+  it('uses a host that reports the plan', async () => {
+    const { cancel, session } = host(async () => ({ id: 'new-host', lists: true }))
+    await session.authorizePlan(plan, 'run')
+    expect(await session.fs.startNativeMirror({ source: '/src', destination: '/dst', exclude: [], overrides: [], needsPlan: true })).not.toBeNull()
+    expect(cancel).not.toHaveBeenCalled()
   })
 })

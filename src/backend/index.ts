@@ -104,12 +104,14 @@ export function register(api: PluginBackendApi): () => Promise<void> {
             const result = value as MirrorResult
             const history = createHistoryStore(ownedApi)
             if (failure && !(await history.query(200)).rows.some(row => row.id === identity.id)) throw failure
-            await history.update(identity.id, { durationSec: result.durationSec, archived: result.archived, copied: result.copied ?? 0, errors: result.errors, failedItems: result.failedItems ?? 0, ok: result.ok, reason: result.ok ? null : result.cancelled ? 'stopped' : result.message ?? null })
+            await history.update(identity.id, { durationSec: result.durationSec, archived: result.archived, deleted: result.deleted ?? 0, copied: result.copied ?? 0, errors: result.errors, failedItems: result.failedItems ?? 0, ok: result.ok, reason: result.ok ? null : result.cancelled ? 'stopped' : result.message ?? null })
             await history.prune(200)
             if (!result.cancelled && !quiet) await ownedApi.notifications.notify(result.ok ? 'finished' : 'failed', {
               sourceEventId: identity.id, targetItemId: identity.profileId, key: `run:${identity.id}`,
               title: t(result.ok ? 'backup.notification.finished' : 'backup.notification.failed'),
-              body: result.ok ? t('backup.notification.summary', { profile: identity.profileName, copied: result.copied ?? 0, archived: result.archived, duration: formatDuration(result.durationSec, 'en') }) : t('backup.notification.reason', { profile: identity.profileName, reason: result.message ?? t('backend.failed') }),
+              body: result.ok ? (result.deleted && !result.archived
+                ? t('backup.notification.summaryDeleted', { profile: identity.profileName, copied: result.copied ?? 0, deleted: result.deleted, duration: formatDuration(result.durationSec, 'en') })
+                : t('backup.notification.summary', { profile: identity.profileName, copied: result.copied ?? 0, archived: result.archived, duration: formatDuration(result.durationSec, 'en') })) : t('backup.notification.reason', { profile: identity.profileName, reason: result.message ?? t('backend.failed') }),
               actions: [{ id: 'open', kind: 'open', label: t('notification.open') }]
             }).catch(() => false)
           }
@@ -139,7 +141,7 @@ export function register(api: PluginBackendApi): () => Promise<void> {
   register('run', async (raw, storage, signal, ownedApi) => {
     const { plan, identity } = parse(runInput, raw)
     await storage.authorizePlan(plan, 'run')
-    await createHistoryStore(ownedApi).insert({ ...identity, durationSec: 0, archived: 0, copied: 0, errors: 0, failedItems: 0, ok: false, reason: 'interrupted' })
+    await createHistoryStore(ownedApi).insert({ ...identity, durationSec: 0, archived: 0, deleted: 0, copied: 0, errors: 0, failedItems: 0, ok: false, reason: 'interrupted' })
     const lines = streamLines(signal, ownedApi)
     const status = runStatus
     const emit = (progress: unknown): void => { if (!signal.aborted) ownedApi.rpc.emit('progress', progress) }

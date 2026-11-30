@@ -8,12 +8,14 @@ import type { StorageSession } from './storageFs'
 export const ARCHIVE_DIR = '.backup-archive'
 
 /** Strictly timestamp-shaped names are retention candidates — nothing else in
- *  a trash folder can ever be deleted by the pruner. */
-const ARCHIVE_NAME = /^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}$/
+ *  a trash folder can ever be deleted by the pruner. A restore escrows what it
+ *  replaced under `restore-<timestamp>`, its own series under the same policy. */
+const ARCHIVE_NAME = /^(?:restore-)?\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}$/
+const RESTORE_PREFIX = 'restore-'
 
 function parseArchiveName(name: string): Date | null {
   if (!ARCHIVE_NAME.test(name)) return null
-  const [d, t] = name.split('_')
+  const [d, t] = name.replace(RESTORE_PREFIX, '').split('_')
   const [y, mo, da] = d.split('-').map(Number)
   const [h, mi, s] = t.split('-').map(Number)
   const date = new Date(y, mo - 1, da, h, mi, s)
@@ -44,6 +46,22 @@ export interface RetentionPlan {
  * that aren't timestamp-shaped are never candidates (returned in neither list).
  */
 export function planMirrorRetention(
+  dirNames: readonly string[],
+  now: Date,
+  opts: MirrorRetentionPolicy
+): RetentionPlan {
+  // Backup archives and restore escrows hold different files (the backup's old versions vs the
+  // folder's replaced ones), so one never stands in for the other on a day or week.
+  const restores = dirNames.filter((name) => name.startsWith(RESTORE_PREFIX))
+  if (restores.length && restores.length < dirNames.length) {
+    const backups = planSeries(dirNames.filter((name) => !name.startsWith(RESTORE_PREFIX)), now, opts)
+    const escrows = planSeries(restores, now, opts)
+    return { keep: [...backups.keep, ...escrows.keep], drop: [...backups.drop, ...escrows.drop] }
+  }
+  return planSeries(dirNames, now, opts)
+}
+
+function planSeries(
   dirNames: readonly string[],
   now: Date,
   opts: MirrorRetentionPolicy

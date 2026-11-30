@@ -165,7 +165,9 @@ export function createBackupOperations(api: ValleyPluginApi, store: ProfileStore
     if (data?.ok) {
       await api.notifications.notify('finished', {
         title: uiText('backup.notification.finished'),
-        body: uiText('backup.notification.summary', { profile: selected.name, copied: data.copied ?? 0, archived: data.archived, duration: formatDuration(data.durationSec, language) }),
+        body: data.deleted && !data.archived
+          ? uiText('backup.notification.summaryDeleted', { profile: selected.name, copied: data.copied ?? 0, deleted: data.deleted, duration: formatDuration(data.durationSec, language) })
+          : uiText('backup.notification.summary', { profile: selected.name, copied: data.copied ?? 0, archived: data.archived, duration: formatDuration(data.durationSec, language) }),
         sourceEventId: crypto.randomUUID(), key: `finished:${selected.id}`
       })
       return

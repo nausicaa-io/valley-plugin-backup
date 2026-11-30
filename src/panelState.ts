@@ -15,6 +15,7 @@ export interface HistoryRecord {
   trigger?: RunTrigger
   durationSec: number
   archived: number
+  deleted: number
   copied: number
   errors: number
   failedItems: number
@@ -73,7 +74,7 @@ export function createBackupPanelState(api: ValleyPluginApi, operations: Pick<Re
             id: str(row.id), startedAt: str(row.startedAt), profileName: str(row.profileName) || 'Backup',
             ...(row.profileId ? { profileId: str(row.profileId) } : {}),
             ...(row.trigger === 'manual' || row.trigger === 'scheduled' || row.trigger === 'automation' ? { trigger: row.trigger } : {}),
-            durationSec: number(row.durationSec), archived: number(row.archived), copied: number(row.copied),
+            durationSec: number(row.durationSec), archived: number(row.archived), deleted: number(row.deleted), copied: number(row.copied),
             errors: number(row.errors), failedItems: number(row.failedItems),
             ok: row.ok === true || row.ok === 'true', reason: row.reason ? str(row.reason) : undefined
           })).sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt)).slice(0, 50)
@@ -136,7 +137,9 @@ export function createBackupPanelState(api: ValleyPluginApi, operations: Pick<Re
         if (!active()) return
         const result = invoked.data
         if (result?.cancelled || (!result && stopping)) {
-          publish({ status: 'stopped', resumeProfileId: selected.id, progress: null, mappingResults: settleRunning('stopped'), summary: uiText('backup.status.stopped', { copied: result?.copied ?? 0, archived: result?.archived ?? 0 }) })
+          publish({ status: 'stopped', resumeProfileId: selected.id, progress: null, mappingResults: settleRunning('stopped'), summary: result?.deleted && !result.archived
+            ? uiText('backup.status.stoppedDeleted', { copied: result.copied ?? 0, deleted: result.deleted })
+            : uiText('backup.status.stopped', { copied: result?.copied ?? 0, archived: result?.archived ?? 0 }) })
         } else if (!invoked.ok || !result) {
           publish({ status: 'failed', progress: null, mappingResults: settleRunning('failed'), summary: uiText('auto.beb2ea0a45a6') })
         } else {
@@ -145,7 +148,9 @@ export function createBackupPanelState(api: ValleyPluginApi, operations: Pick<Re
             status: result.ok ? 'done' : 'failed', progress: null,
             ...(result.issues?.length ? { issues: result.issues } : {}),
             summary: result.ok
-              ? uiText('backup.status.done', { copied: result.copied ?? 0, archived: result.archived, duration: formatDuration(result.durationSec, language) })
+              ? result.deleted && !result.archived
+                ? uiText('backup.status.doneDeleted', { copied: result.copied ?? 0, deleted: result.deleted, duration: formatDuration(result.durationSec, language) })
+                : uiText('backup.status.done', { copied: result.copied ?? 0, archived: result.archived, duration: formatDuration(result.durationSec, language) })
               : result.message ?? uiText('auto.a6df420d2c59', { p0: result.failedItems || result.errors })
           })
         }

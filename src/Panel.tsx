@@ -501,7 +501,9 @@ export function createBackupPanel(api: ValleyPluginApi, view: { getSnapshot(): B
                     ? `${progress.percent}%`
                     : m.status !== 'running' && m.archived
                       ? uiText('auto.d7fd3fcb4bb5', { p0: m.archived })
-                      : ''
+                      : m.status !== 'running' && m.deleted
+                        ? uiText('backup.mapping.deleted', { p0: m.deleted })
+                        : ''
               // A failure reason is a sentence: it goes under the paths, never into the head row.
               const missing = !row.disabled && (missingFolders.includes(source) || missingFolders.includes(destination))
               const missingText = uiText('backup.folder.missing')
@@ -555,7 +557,9 @@ export function createBackupPanel(api: ValleyPluginApi, view: { getSnapshot(): B
         return {
           icon: IconCheck,
           tone: ' is-ok',
-          label: uiText('backup.history.done', { duration: formatDuration(rec.durationSec, language), copied: formatCount(rec.copied, language), archived: formatCount(rec.archived, language) })
+          label: rec.deleted && !rec.archived
+            ? uiText('backup.history.doneDeleted', { duration: formatDuration(rec.durationSec, language), copied: formatCount(rec.copied, language), deleted: formatCount(rec.deleted, language) })
+            : uiText('backup.history.done', { duration: formatDuration(rec.durationSec, language), copied: formatCount(rec.copied, language), archived: formatCount(rec.archived, language) })
         }
       }
       if (rec.reason === RUN_STOPPED) return { icon: IconBan, tone: '', label: uiText('backup.history.stopped') }
