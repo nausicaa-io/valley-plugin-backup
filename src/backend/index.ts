@@ -67,8 +67,8 @@ export function register(api: PluginBackendApi): () => Promise<void> {
   type OperationApi = PluginBackendOperationContext['api']
   const register = (method: string, operation: (raw: unknown, storage: StorageSession, signal: AbortSignal, ownedApi: OperationApi) => Promise<unknown>) => {
     const execute = async (payload: unknown, ownedApi: OperationApi, cancellation?: AbortSignal): Promise<unknown> => {
-      if (busy && !['check', 'reveal', 'missingFolders'].includes(method)) throw new Error(t('backend.busy'))
       const exclusive = !['check', 'reveal', 'missingFolders'].includes(method)
+      if (busy && exclusive) throw new Error(t('backend.busy'))
       if (exclusive) busy = true
       const stopper = method === 'run' ? new AbortController() : undefined
       const forward = (): void => stopper?.abort()
