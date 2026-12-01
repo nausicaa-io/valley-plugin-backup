@@ -16,7 +16,7 @@ it('persists JSONL across store reloads, updates outcomes, paginates and prunes'
   const first = await loaded.query(1)
   expect(first.rows).toEqual([expect.objectContaining({ id: 'new', ok: true, copied: 3 })])
   expect((await loaded.query(1, first.nextCursor)).rows[0].id).toBe('old')
-  await loaded.prune(1)
+  await loaded.update('new', { copied: 3 }, 1)
   const text = await api.data.files.readText(HISTORY_FILE)
   expect(text?.trim().split('\n').map(line => JSON.parse(line))).toEqual(first.rows)
 })

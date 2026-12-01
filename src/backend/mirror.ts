@@ -250,6 +250,12 @@ export const STAGED_SUFFIX = '.tmp.backup'
 const MAX_NAME_BYTES = 255
 /** Left free on the destination drive beyond the bytes a run copies. */
 const FREE_SPACE_RESERVE = 256 * 1024 * 1024
+/** The most log lines one native poll returns; a full batch means more are waiting, so the next poll goes at once. */
+const NATIVE_LINES_PER_POLL = 1000
+/** Native poll interval while a run is young (a small run ends within it), then the steady interval. */
+const NATIVE_POLL_FAST_MS = 20
+const NATIVE_POLL_FAST_FOR_MS = 2000
+const NATIVE_POLL_MS = 100
 
 /**
  * Run `work` over `items` with at most `width` in flight. Every worker is
@@ -327,6 +333,8 @@ async function nativeMirror(fs: StorageFs, opts: MirrorOptions, onLine: (line: s
   if (!job) return null
   const empty = { archived: 0, removed: 0, copied: 0, bytes: 0, creates: [], updates: [], deletes: [] }
   let cancelling = false
+  const started = Date.now()
+  let ticked = 0
   for (;;) {
     const poll = await job.poll()
     for (const line of poll.lines) {
@@ -338,8 +346,12 @@ async function nativeMirror(fs: StorageFs, opts: MirrorOptions, onLine: (line: s
       else if (kind === 'failed') onLine(`  [!] ${value}`)
       else onLine(`  ${value}`)
     }
-    if (!poll.scanning) onProgress({ percent: poll.percent, files: { done: poll.filesDone, total: poll.filesTotal }, bytes: { done: poll.bytesDone, total: poll.bytesTotal } })
     const outcome = poll.outcome
+    // Progress keeps the steady cadence however fast the polls go; the last poll always reports.
+    if (!poll.scanning && (outcome || Date.now() - ticked >= NATIVE_POLL_MS)) {
+      ticked = Date.now()
+      onProgress({ percent: poll.percent, files: { done: poll.filesDone, total: poll.filesTotal }, bytes: { done: poll.bytesDone, total: poll.bytesTotal } })
+    }
     if (outcome) {
       const refusal = outcome.refusal
       if (refusal) {
@@ -364,7 +376,8 @@ async function nativeMirror(fs: StorageFs, opts: MirrorOptions, onLine: (line: s
       cancelling = true
       await job.cancel()
     }
-    await new Promise<void>((resume) => setTimeout(resume, 100))
+    if (poll.lines.length >= NATIVE_LINES_PER_POLL) continue
+    await new Promise<void>((resume) => setTimeout(resume, Date.now() - started < NATIVE_POLL_FAST_FOR_MS ? NATIVE_POLL_FAST_MS : NATIVE_POLL_MS))
   }
 }
 

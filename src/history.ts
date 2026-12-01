@@ -54,11 +54,12 @@ export function createHistoryStore(api: Pick<ValleyPluginApi, 'data'>, assertAct
       if (rows.some(existing => existing.id === row.id)) throw new BackupClaimed()
       return [...rows, row]
     }),
-    update: (id: string, values: RunRecord) => mutate(rows => {
+    /** With `keep`, the newest `keep` rows stay, in the same write. */
+    update: (id: string, values: RunRecord, keep?: number) => mutate(rows => {
       if (!rows.some(row => row.id === id)) throw refused('NOT_FOUND', 'Backup history entry is missing')
-      return rows.map(row => row.id === id ? { ...row, ...values } : row)
+      const next = rows.map(row => row.id === id ? { ...row, ...values } : row)
+      return keep === undefined ? next : sorted(next).slice(0, keep)
     }),
-    prune: (keep: number) => mutate(rows => sorted(rows).slice(0, keep)),
     /** Removes exactly the observed record and returns the stored rows before and after, for an exact inverse. */
     async remove(id: string, expected: RunRecord): Promise<{ before: RunRecord[]; after: RunRecord[] }> {
       let change!: { before: RunRecord[]; after: RunRecord[] }

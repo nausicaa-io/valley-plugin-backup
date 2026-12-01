@@ -104,8 +104,7 @@ export function register(api: PluginBackendApi): () => Promise<void> {
             const result = value as MirrorResult
             const history = createHistoryStore(ownedApi)
             if (failure && !(await history.query(200)).rows.some(row => row.id === identity.id)) throw failure
-            await history.update(identity.id, { durationSec: result.durationSec, archived: result.archived, deleted: result.deleted ?? 0, copied: result.copied ?? 0, errors: result.errors, failedItems: result.failedItems ?? 0, ok: result.ok, reason: result.ok ? null : result.cancelled ? 'stopped' : result.message ?? null })
-            await history.prune(200)
+            await history.update(identity.id, { durationSec: result.durationSec, archived: result.archived, deleted: result.deleted ?? 0, copied: result.copied ?? 0, errors: result.errors, failedItems: result.failedItems ?? 0, ok: result.ok, reason: result.ok ? null : result.cancelled ? 'stopped' : result.message ?? null }, 200)
             if (!result.cancelled && !quiet) await ownedApi.notifications.notify(result.ok ? 'finished' : 'failed', {
               sourceEventId: identity.id, targetItemId: identity.profileId, key: `run:${identity.id}`,
               title: t(result.ok ? 'backup.notification.finished' : 'backup.notification.failed'),
@@ -140,13 +139,17 @@ export function register(api: PluginBackendApi): () => Promise<void> {
   register('check', async (raw, storage) => { const { plan } = parse(input, raw); await storage.authorizePlan(plan, 'check'); return createMirrorService(storage).checkMirror(plan) })
   register('run', async (raw, storage, signal, ownedApi) => {
     const { plan, identity } = parse(runInput, raw)
+    // The system information helper is a separate process; the first folder pair's sample is taken while the run gets ready.
+    const volumes = async () => (await ownedApi.native.systemInfo()).volumes
+    let firstVolumes: ReturnType<typeof volumes> | undefined = volumes()
+    firstVolumes.catch(() => undefined)
     await storage.authorizePlan(plan, 'run')
     await createHistoryStore(ownedApi).insert({ ...identity, durationSec: 0, archived: 0, deleted: 0, copied: 0, errors: 0, failedItems: 0, ok: false, reason: 'interrupted' })
     const lines = streamLines(signal, ownedApi)
     const status = runStatus
     const emit = (progress: unknown): void => { if (!signal.aborted) ownedApi.rpc.emit('progress', progress) }
     try {
-      return await createMirrorService(storage, async () => (await ownedApi.native.systemInfo()).volumes).runMirror(plan, lines.push, (update) => { lines.flush(); if (status && status === runStatus && !signal.aborted) status.progress = { update }; emit({ update }) }, (mapping) => { lines.flush(); emit({ mapping }) })
+      return await createMirrorService(storage, () => { const sample = firstVolumes ?? volumes(); firstVolumes = undefined; return sample }).runMirror(plan, lines.push, (update) => { lines.flush(); if (status && status === runStatus && !signal.aborted) status.progress = { update }; emit({ update }) }, (mapping) => { lines.flush(); emit({ mapping }) })
     } finally { lines.flush() }
   })
   register('prune', async (raw, storage) => {
@@ -176,17 +179,17 @@ export function register(api: PluginBackendApi): () => Promise<void> {
   // Each folder gets its own read grant, so a drive that is away only marks its own folders.
   register('missingFolders', async (raw, storage) => {
     const { plan } = parse(input, raw)
-    const missing: string[] = []
-    for (const path of new Set(plan.mappings.flatMap((mapping) => [mapping.source, mapping.destination]))) {
+    const paths = [...new Set(plan.mappings.flatMap((mapping) => [mapping.source, mapping.destination]))]
+    const missing = await Promise.all(paths.map(async (path) => {
       try {
         await storage.authorizePlan({ label: 'exists', mappings: [{ source: path, destination: path, exclude: [] }], trashPath: '', logDirectory: '', masterLog: '', retention: null }, 'reveal')
-        if (!(await storage.fs.stat(path)).isDirectory()) missing.push(path)
+        return !(await storage.fs.stat(path)).isDirectory()
       } catch (error) {
         if (error instanceof MirrorCancelled) throw error
-        missing.push(path)
+        return true
       }
-    }
-    return missing
+    }))
+    return paths.filter((_, index) => missing[index])
   })
   for (const method of ['list', 'check', 'run', 'prune', 'restorePlan', 'restoreApply'] as const) subscriptions.push(workflow.local(`workflow.profile.${method}`, async (raw, context) => {
     context.cancellation.throwIfAborted()

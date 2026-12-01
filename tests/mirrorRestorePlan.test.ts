@@ -466,6 +466,35 @@ describe('native mirror', () => {
     expect(start).toHaveBeenCalledWith(expect.objectContaining({ backupDir: '/arch', freeBytes: 9 }))
   })
 
+  it('drains full batches of log lines without waiting between polls', async () => {
+    const batch = (n: number) => Array.from({ length: n }, (_, i) => `archive\tf-${n}-${i}.md`)
+    const sleeps = vi.spyOn(globalThis, 'setTimeout')
+    try {
+      const lines: string[] = []
+      const { run } = engine([{ ...idle, lines: batch(1000) }, { ...idle, lines: batch(1000) }, { ...idle, lines: batch(3), outcome: result }])
+      expect(await run(paths, (line) => lines.push(line))).toMatchObject({ ok: true })
+      expect(lines).toHaveLength(2003)
+      expect(sleeps).not.toHaveBeenCalled()
+    } finally { sleeps.mockRestore() }
+  })
+
+  it('polls a young run every 20 ms', async () => {
+    const sleeps = vi.spyOn(globalThis, 'setTimeout')
+    try {
+      const { run } = engine([{ ...idle, scanning: true }, { ...idle, outcome: result }])
+      expect(await run(paths)).toMatchObject({ ok: true })
+      expect(sleeps.mock.calls.map((call) => call[1])).toEqual([20])
+    } finally { sleeps.mockRestore() }
+  })
+
+  it('reports progress at most every 100 ms and always on the last poll', async () => {
+    const full = Array.from({ length: 1000 }, (_, i) => `copy\tf-${i}.md`)
+    const ticks: number[] = []
+    const { run } = engine([{ ...idle, percent: 10, lines: full }, { ...idle, percent: 20, lines: full }, { ...idle, percent: 30, lines: full }, { ...idle, percent: 100, outcome: result }])
+    expect(await run(paths, () => {}, (tick) => ticks.push(tick.percent))).toMatchObject({ ok: true })
+    expect(ticks).toEqual([10, 100])
+  })
+
   it('turns a native refusal into the same failed outcome', async () => {
     const { run } = engine([{ ...idle, outcome: { ...result, ok: false, refusal: { code: 'emptySource', count: 4 } } }])
     expect(await run(paths)).toMatchObject({ ok: false, copied: 0 })

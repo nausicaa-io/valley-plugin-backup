@@ -239,6 +239,14 @@ export function createMirrorService(
     if (plan.trashPath && !plan.noArchive && unsafeBackupPath(plan.trashPath)) {
       issues.push({ kind: 'unsafe-path', message: t('backend.unsafePath', { path: plan.trashPath }) })
     }
+    // Every source and destination drive is looked up at once; the issues below keep their order.
+    const present = new Map<string, Promise<boolean>>()
+    const lookup = (path: string): Promise<boolean> => { let found = present.get(path); if (!found) present.set(path, found = exists(path)); return found }
+    for (const m of plan.mappings) {
+      void lookup(m.source).catch(() => undefined)
+      const root = volumeRoot(m.destination)
+      if (root) void lookup(root).catch(() => undefined)
+    }
     for (let i = 0; i < plan.mappings.length; i++) {
       storage.assertActive()
       const m = plan.mappings[i]
@@ -265,11 +273,11 @@ export function createMirrorService(
           issues.push({ ...base, kind: 'overlap', message: t('backend.destinationsCollide', { first: m.destination, second: other.destination }) })
         }
       }
-      if (!(await exists(m.source))) {
+      if (!(await lookup(m.source))) {
         issues.push({ ...base, kind: 'source-missing', message: t('backend.sourceMissing', { path: m.source }) })
       }
       const root = volumeRoot(m.destination)
-      if (root && !(await exists(root))) {
+      if (root && !(await lookup(root))) {
         issues.push({
           ...base,
           kind: 'drive-not-mounted',
@@ -333,6 +341,7 @@ export function createMirrorService(
     mapping: MirrorMapping,
     backupDir: string | undefined,
     sourceOverrides: ReadonlyMap<string, string>,
+    volumes: Promise<ReadonlyArray<{ id: string; availableBytes: number }>> | undefined,
     onLine: (line: string) => void,
     onTick: (tick: MirrorTick) => void
   ): Promise<MappingOutcome> {
@@ -346,7 +355,7 @@ export function createMirrorService(
         native: true,
         freeBytes: async () => {
           try {
-            return listVolumes ? freeBytesOn(mapping.destination, await listVolumes()) : null
+            return volumes ? freeBytesOn(mapping.destination, await volumes) : null
           } catch {
             // System information is macOS-only; elsewhere the run goes ahead unchecked.
             storage.assertActive()
@@ -476,6 +485,9 @@ export function createMirrorService(
         const folder = basename(mapping.source.replace(/\/$/, ''))
         const mappingBase = { index: mi + 1, folder, source: mapping.source, destination: mapping.destination }
         onMapping({ ...mappingBase, status: 'running' })
+        // Asked for now, awaited when the mirror starts: the sample arrives while the folders are checked.
+        const volumes = listVolumes?.()
+        volumes?.catch(() => undefined)
         try {
           await fs.access(mapping.source)
         } catch {
@@ -502,7 +514,7 @@ export function createMirrorService(
         // Until the engine emits its first tick it's scanning both trees.
         onProgress({ ...base, percent: 0, etaSeconds: null, phase: 'scanning' })
         let transferStart = 0
-        const outcome = await runMapping(mapping, backupDir, mappingOverrides(mapping, snapshots.files), emitLine, (tick) => {
+        const outcome = await runMapping(mapping, backupDir, mappingOverrides(mapping, snapshots.files), volumes, emitLine, (tick) => {
           if (transferStart === 0) transferStart = Date.now()
           onProgress({
             ...base,
