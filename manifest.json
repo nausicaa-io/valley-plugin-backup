@@ -2,7 +2,7 @@
   "apiVersion": 5,
   "id": "backup",
   "name": "Backup",
-  "version": "2.1.7",
+  "version": "2.1.8",
   "description": "Mirror folders to another drive on demand or on a schedule, with live progress and recoverable archives.",
   "author": [
     "nausicaa"
