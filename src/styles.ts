@@ -11,7 +11,7 @@
  */
 const STYLE_ID = 'notes-backup-styles'
 
-export const CSS = `
+const CSS = `
 @keyframes notes-backup-spin { to { transform: rotate(360deg) } }
 
 .settings-section.backup-settings-list,

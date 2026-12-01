@@ -5,7 +5,7 @@ import { CONFIG_DIR } from '@valley/plugin-sdk/paths'
 import { dirname, normalize } from './path'
 import { MirrorCancelled } from './jobLifetime'
 
-export interface NativeMirrorOutcome {
+interface NativeMirrorOutcome {
   ok: boolean
   cancelled: boolean
   refusal?: { code: 'sourceNotFolder' | 'sourceUnreadable' | 'emptySource' | 'notEnoughSpace'; error?: string; count?: number; needed?: number; free?: number }
@@ -21,7 +21,7 @@ export interface NativeMirrorOutcome {
   updates?: string[]
   deletes?: string[]
 }
-export interface NativeMirrorPoll {
+interface NativeMirrorPoll {
   scanning: boolean
   percent: number
   filesDone: number
@@ -31,14 +31,14 @@ export interface NativeMirrorPoll {
   lines: string[]
   outcome?: NativeMirrorOutcome
 }
-export interface NativeMirrorInput {
+interface NativeMirrorInput {
   source: string; destination: string; backupDir?: string; exclude: string[]; overrides: Array<[string, string]>; freeBytes?: number
   /** Plan only; needs a host that reports plans, else the caller falls back. */
   dryRun?: boolean
   /** The caller needs the planned paths: a host that does not report them is not used. */
   needsPlan?: boolean
 }
-export interface NativeMirror { poll(): Promise<NativeMirrorPoll>; cancel(): Promise<void> }
+interface NativeMirror { poll(): Promise<NativeMirrorPoll>; cancel(): Promise<void> }
 /** Present on hosts newer than the vendored SDK; every use checks for it. */
 interface NativeMirrorStorage {
   mirrorStart?(input: unknown): Promise<{ id: string; lists?: boolean }>
@@ -47,7 +47,7 @@ interface NativeMirrorStorage {
 }
 
 const statObject = (entry: PluginStorageEntry) => ({ ...entry, isDirectory: () => entry.kind === 'directory', isFile: () => entry.kind === 'file', isSymbolicLink: () => entry.kind === 'symlink' })
-export type StorageDirent = ReturnType<typeof statObject>
+type StorageDirent = ReturnType<typeof statObject>
 export type StorageFs = ReturnType<typeof createStorageSession>['fs']
 export type StorageSession = ReturnType<typeof createStorageSession>
 

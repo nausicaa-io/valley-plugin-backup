@@ -98,7 +98,7 @@ export function planMapping(plan: MirrorPlan, mapping: MirrorMapping): MirrorMap
 
 // ---- Archive retention -----------------------------------------------------
 
-export interface RestoreChanges {
+interface RestoreChanges {
   creates: string[]
   updates: string[]
   deletes: string[]

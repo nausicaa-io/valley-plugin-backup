@@ -34,13 +34,13 @@ import { formatBytes } from '../format'
  */
 
 /** Files/dirs created, overwritten, or removed by a mirror run. */
-export interface MirrorChanges {
+interface MirrorChanges {
   creates: string[]
   updates: string[]
   deletes: string[]
 }
 
-export interface MirrorOptions {
+interface MirrorOptions {
   source: string
   destination: string
   exclude: readonly string[]
@@ -64,7 +64,7 @@ export interface MirrorTick {
   bytes: { done: number; total: number }
 }
 
-export interface MirrorOutcome extends MirrorChanges {
+interface MirrorOutcome extends MirrorChanges {
   ok: boolean
   cancelled?: boolean
   /** Files moved into `backupDir` — what the UI reports as "archived". */
@@ -87,7 +87,7 @@ export interface MirrorOutcome extends MirrorChanges {
 }
 
 /** fnmatch-style glob (only `*`, matching across separators) used for excludes. */
-export function globMatch(text: string, pattern: string): boolean {
+function globMatch(text: string, pattern: string): boolean {
   let compiled = compiledGlobs.get(pattern)
   if (!compiled) {
     const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')
@@ -103,7 +103,7 @@ const compiledGlobs = new Map<string, RegExp>()
 const isJunk = (name: string): boolean => name.startsWith('._') || name.endsWith(STAGED_SUFFIX)
 
 /** Whether a source-relative path is excluded. Trailing-slash form matches dirs. */
-export function isExcluded(relPath: string, excludes: readonly string[]): boolean {
+function isExcluded(relPath: string, excludes: readonly string[]): boolean {
   return excludes.some((p) => globMatch(relPath, p) || globMatch(`${relPath}/`, p))
 }
 

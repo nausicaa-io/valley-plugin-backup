@@ -1,5 +1,4 @@
 import { mirrorFixture } from './mirrorFixture'
-import { vi } from 'vitest'
 import { afterAll, beforeAll, describe, it, expect } from 'vitest'
 import { promises as fs } from 'fs'
 import { tmpdir } from 'os'

@@ -1,5 +1,5 @@
 import { mirrorFixture } from './mirrorFixture'
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import type { PluginBackendApi } from '@valley/plugin-sdk'
 import { initBackendLocalization } from '../src/backend/localization'
 import { createMirrorService } from '../src/backend/mirrorService'

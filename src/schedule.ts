@@ -1,4 +1,4 @@
-export type ScheduleEvery = 'off' | 'hourly' | 'daily' | 'weekly'
+type ScheduleEvery = 'off' | 'hourly' | 'daily' | 'weekly'
 
 export interface Schedule {
   every: ScheduleEvery
@@ -68,7 +68,7 @@ export function nextSlot(schedule: Schedule, now: number): number | null {
   return atTime(next, schedule.time).getTime()
 }
 
-export interface RunFacts {
+interface RunFacts {
   /** Latest successful run of the profile, whatever started it. */
   lastSuccessAt: number | null
   /** Latest scheduled attempt of the profile, successful or not. */

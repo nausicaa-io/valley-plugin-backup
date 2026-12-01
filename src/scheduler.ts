@@ -3,7 +3,7 @@ import type { createBackupOperations } from './commands'
 import type { createBackupPanelState } from './panelState'
 import type { createProfileStore } from './profiles'
 
-export interface ScheduleStatus {
+interface ScheduleStatus {
   /** When the next scheduled backup is expected (now while one is due). */
   nextAt: number | null
   /** Why a due backup cannot start yet — typically an unplugged drive. */
