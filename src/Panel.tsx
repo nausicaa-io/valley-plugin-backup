@@ -44,7 +44,7 @@ function formatRelative(iso: string, locale: string, dateFormat: string): string
 export function createBackupPanel(api: ValleyPluginApi, view: { getSnapshot(): BackupView; subscribe(listener: () => void): () => void; update(patch: Partial<BackupView>): void }, icons: BackupIcons, state: ReturnType<typeof createBackupPanelState>, scheduler: Pick<ReturnType<typeof createBackupScheduler>, 'getSnapshot' | 'subscribe'>, profileStore: ReturnType<typeof createProfileStore>) {
   const React = api.React
   const h = React.createElement
-  const { IconCheck, IconX, IconBan, IconLoader, IconChevronDown, IconHardDrive, IconList, IconHistory, IconFolderOpen, IconSliders, IconAlert, IconGrip, IconLaptop, IconArchive, IconFileText } = icons
+  const { IconCheck, IconX, IconBan, IconLoader, IconChevronDown, IconHardDrive, IconList, IconHistory, IconFolderOpen, IconSliders, IconAlert, IconGrip, IconLaptop, IconArchive, IconFileText, IconRefresh, IconStop } = icons
   const STATUS_ICON: Record<MirrorMappingResult['status'], ReturnType<typeof h>> = { running: IconLoader, done: IconCheck, skipped: IconBan, failed: IconX, stopped: IconBan }
   const BackupPanel = (): ReturnType<typeof h> => {
     const { status, summary, lines, progress, mappingResults, issues, missingFolders, history, historyError, estimateSec, startedAt, resumeProfileId } = React.useSyncExternalStore(state.subscribe, state.getSnapshot)
@@ -358,13 +358,14 @@ export function createBackupPanel(api: ValleyPluginApi, view: { getSnapshot(): B
       ? h(
           'button',
           { className: 'backup-run backup-run--stop', onClick: () => state.stop(), title: uiText('backup.action.stopHint') },
+          IconStop,
           uiText('backup.action.stop')
         )
       : canResume
         ? h(
             'div',
             { className: 'backup-run-choice' },
-            h('button', { className: 'backup-run', disabled: noFolderSelected, title: uiText('backup.action.resumeHint'), onClick: () => void resumeRun() }, uiText('backup.action.resume')),
+            h('button', { className: 'backup-run', disabled: noFolderSelected, title: uiText('backup.action.resumeHint'), onClick: () => void resumeRun() }, IconRefresh, uiText('backup.action.resume')),
             h('button', { className: 'backup-btn', title: uiText('backup.action.cancelHint'), onClick: () => state.discardStopped() }, uiText('backup.action.cancel'))
           )
         : h(
@@ -374,6 +375,7 @@ export function createBackupPanel(api: ValleyPluginApi, view: { getSnapshot(): B
             disabled: !profiles.length || noFolderSelected,
             onClick: () => void startRun()
           },
+          IconRefresh,
           uiText('auto.5d5dba0742de')
         )
 

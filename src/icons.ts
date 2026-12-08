@@ -88,7 +88,15 @@ export function createBackupIcons(React: typeof import('react')) {
     h('path', { d: 'M16 13H8M16 17H8M10 9H8' })
   ])
 
-  return { IconCheck, IconX, IconBan, IconLoader, IconChevronDown, IconChevronLeft, IconChevronRight, IconPlus, IconHardDrive, IconList, IconHistory, IconFolderOpen, IconSliders, IconAlert, IconGrip, IconTrash, IconLaptop, IconArchive, IconFileText }
+  const IconRefresh = svg([
+    h('path', { d: 'M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8' }),
+    h('path', { d: 'M21 3v5h-5' }),
+    h('path', { d: 'M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16' }),
+    h('path', { d: 'M8 16H3v5' })
+  ])
+  const IconStop = svg([h('rect', { width: 12, height: 12, x: 6, y: 6, rx: 2, fill: 'currentColor', stroke: 'none' })])
+
+  return { IconCheck, IconX, IconBan, IconLoader, IconChevronDown, IconChevronLeft, IconChevronRight, IconPlus, IconHardDrive, IconList, IconHistory, IconFolderOpen, IconSliders, IconAlert, IconGrip, IconTrash, IconLaptop, IconArchive, IconFileText, IconRefresh, IconStop }
 }
 
 export type BackupIcons = ReturnType<typeof createBackupIcons>

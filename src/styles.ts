@@ -236,9 +236,6 @@ button.backup-grip svg { width: 14px; height: 14px; }
   flex-direction: column;
   gap: var(--space-2);
   min-width: 0;
-  padding: var(--space-3);
-  border-radius: var(--radius);
-  background: var(--surface-color-alt);
 }
 .backup-hero > * { min-width: 0; }
 
@@ -248,6 +245,7 @@ button.backup-grip svg { width: 14px; height: 14px; }
   justify-content: center;
   gap: var(--space-2);
   width: 100%;
+  min-height: 34px;
   padding: var(--space-2) var(--space-3);
   border: none;
   border-radius: var(--radius);
@@ -261,7 +259,7 @@ button.backup-grip svg { width: 14px; height: 14px; }
 }
 .backup-run:hover:not(:disabled) { filter: brightness(1.08); }
 .backup-run:disabled { opacity: 0.6; cursor: default; }
-.backup-run svg { width: 15px; height: 15px; }
+.backup-run svg { width: 14px; height: 14px; }
 .backup-run:focus:not(:focus-visible) { outline: none; }
 .backup-run-choice { display: flex; gap: var(--space-2); }
 .backup-run-choice > .backup-run { flex: 2 1 0; width: auto; min-width: 0; }
