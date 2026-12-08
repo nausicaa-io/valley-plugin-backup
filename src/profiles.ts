@@ -18,6 +18,14 @@ export type Profile = {
 
 export const str = (v: unknown): string => (typeof v === 'string' ? v : v == null ? '' : String(v))
 
+/** Puts the rows at `order` (indices into `rows`) into the slots those rows held, in the new order; every other row keeps its place. */
+export const reorderRows = (rows: Row[], order: number[]): Row[] => {
+  const slots = [...order].sort((a, b) => a - b)
+  const next = rows.slice()
+  slots.forEach((slot, i) => { next[slot] = rows[order[i]] })
+  return next
+}
+
 export const genId = (): string => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
 const rowsFromMappings = (value: unknown): Row[] =>

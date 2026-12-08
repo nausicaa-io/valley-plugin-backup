@@ -61,7 +61,34 @@ export function createBackupIcons(React: typeof import('react')) {
     h('path', { d: 'M12 9v4M12 17h.01' })
   ])
 
-  return { IconCheck, IconX, IconBan, IconLoader, IconChevronDown, IconChevronLeft, IconChevronRight, IconPlus, IconHardDrive, IconList, IconHistory, IconFolderOpen, IconSliders, IconAlert }
+  const IconGrip = svg([
+    h('circle', { cx: 9, cy: 12, r: 1 }),
+    h('circle', { cx: 9, cy: 5, r: 1 }),
+    h('circle', { cx: 9, cy: 19, r: 1 }),
+    h('circle', { cx: 15, cy: 12, r: 1 }),
+    h('circle', { cx: 15, cy: 5, r: 1 }),
+    h('circle', { cx: 15, cy: 19, r: 1 })
+  ])
+  const IconTrash = svg([
+    h('path', { d: 'M3 6h18' }),
+    h('path', { d: 'M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6' }),
+    h('path', { d: 'M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2' })
+  ])
+  const IconLaptop = svg([
+    h('path', { d: 'M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16' })
+  ])
+  const IconArchive = svg([
+    h('rect', { width: 20, height: 5, x: 2, y: 3, rx: 1 }),
+    h('path', { d: 'M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8' }),
+    h('path', { d: 'M10 12h4' })
+  ])
+  const IconFileText = svg([
+    h('path', { d: 'M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z' }),
+    h('path', { d: 'M14 2v4a2 2 0 0 0 2 2h4' }),
+    h('path', { d: 'M16 13H8M16 17H8M10 9H8' })
+  ])
+
+  return { IconCheck, IconX, IconBan, IconLoader, IconChevronDown, IconChevronLeft, IconChevronRight, IconPlus, IconHardDrive, IconList, IconHistory, IconFolderOpen, IconSliders, IconAlert, IconGrip, IconTrash, IconLaptop, IconArchive, IconFileText }
 }
 
 export type BackupIcons = ReturnType<typeof createBackupIcons>

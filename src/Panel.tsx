@@ -4,7 +4,7 @@ import type { BackupIcons } from './icons'
 import type { MirrorMappingResult } from './types'
 import type { createBackupPanelState, HistoryRecord } from './panelState'
 import type { createBackupScheduler } from './scheduler'
-import { parseProfiles, str, type createProfileStore, type Profile, type Row } from './profiles'
+import { parseProfiles, reorderRows, str, type createProfileStore, type Profile, type Row } from './profiles'
 import { uiText } from './localization'
 import { RUN_INTERRUPTED, RUN_STOPPED } from './commands'
 import { formatBytes, formatCount, formatDuration, formatUpcoming } from './format'
@@ -44,7 +44,7 @@ function formatRelative(iso: string, locale: string, dateFormat: string): string
 export function createBackupPanel(api: ValleyPluginApi, view: { getSnapshot(): BackupView; subscribe(listener: () => void): () => void; update(patch: Partial<BackupView>): void }, icons: BackupIcons, state: ReturnType<typeof createBackupPanelState>, scheduler: Pick<ReturnType<typeof createBackupScheduler>, 'getSnapshot' | 'subscribe'>, profileStore: ReturnType<typeof createProfileStore>) {
   const React = api.React
   const h = React.createElement
-  const { IconCheck, IconX, IconBan, IconLoader, IconChevronDown, IconHardDrive, IconList, IconHistory, IconFolderOpen, IconSliders, IconAlert } = icons
+  const { IconCheck, IconX, IconBan, IconLoader, IconChevronDown, IconHardDrive, IconList, IconHistory, IconFolderOpen, IconSliders, IconAlert, IconGrip, IconLaptop, IconArchive, IconFileText } = icons
   const STATUS_ICON: Record<MirrorMappingResult['status'], ReturnType<typeof h>> = { running: IconLoader, done: IconCheck, skipped: IconBan, failed: IconX, stopped: IconBan }
   const BackupPanel = (): ReturnType<typeof h> => {
     const { status, summary, lines, progress, mappingResults, issues, missingFolders, history, historyError, estimateSec, startedAt, resumeProfileId } = React.useSyncExternalStore(state.subscribe, state.getSnapshot)
@@ -152,6 +152,16 @@ export function createBackupPanel(api: ValleyPluginApi, view: { getSnapshot(): B
     const selectedProfile = editableProfiles.find((p) => p.id === selectedId)
     const selectedRows = (selectedProfile?.rows ?? []).filter((row) => row.source.trim() && row.destination.trim())
     const noFolderSelected = selectedRows.length > 0 && selectedRows.every((row) => row.disabled)
+    // The same order as Settings: moving a folder here reorders the saved profile, which Settings and every run follow.
+    const folderEntries = (selectedProfile?.rows ?? []).flatMap((row, index) => row.source.trim() && row.destination.trim() ? [{ row, index }] : [])
+    const reorder = api.ui.settings.useReorderDrag<{ row: Row; index: number }>({
+      items: folderEntries,
+      getId: (entry) => String(entry.index),
+      getLabel: (entry) => entry.row.name?.trim() || entry.row.source.trim(),
+      isDisabled: status === 'running' || folderEntries.length <= 1,
+      indicatorOnly: true,
+      onReorder: (next) => patchSelected({ rows: reorderRows(selectedProfile?.rows ?? [], next.map((entry) => entry.index)) })
+    })
 
     // Overall progress across all mappings (drives the steady progress bar).
     const overall = progress
@@ -227,6 +237,9 @@ export function createBackupPanel(api: ValleyPluginApi, view: { getSnapshot(): B
         meta ? h('span', { className: 'backup-row-meta' }, meta) : null
       )
 
+    const pathText = (text: string): ReturnType<typeof h> =>
+      h('span', { className: 'backup-path-text', title: text }, h('bdi', null, text))
+
     const baseName = (p: string): string => p.replace(/\/$/, '').split('/').pop() ?? p
 
     // Grants only the clicked folder: a backup drive that is away must not block showing a local source.
@@ -235,13 +248,13 @@ export function createBackupPanel(api: ValleyPluginApi, view: { getSnapshot(): B
       if (!result.ok) await api.ui.confirm({ title: uiText('manifest.name'), message: uiText('backup.reveal.failed', { path }), actions: [{ label: uiText('auto.77dfd2135f4d'), value: 'close' }] })
     }
     // An unset option has no folder of its own, so its button goes where that option's files live or where it is set.
-    const revealButton = (rawPath: string, unset?: { title: string; run: () => void }): ReturnType<typeof h> => {
+    const revealButton = (rawPath: string, unset?: { title: string; run: () => void }, glyph: ReturnType<typeof h> = IconFolderOpen): ReturnType<typeof h> => {
       const path = rawPath.trim()
       const label = path || !unset ? api.files.revealLabel() : unset.title
       return h(
         'button',
         { type: 'button', className: 'backup-reveal', disabled: !path && !unset, title: label, 'aria-label': path ? `${label}: ${path}` : label, onClick: () => { if (path) void reveal(path); else unset?.run() } },
-        IconFolderOpen
+        glyph
       )
     }
 
@@ -414,27 +427,27 @@ export function createBackupPanel(api: ValleyPluginApi, view: { getSnapshot(): B
       const next = profileStore.getSnapshot().map((p) => (p.id === selectedId ? { ...p, ...patch } : p))
       void profileStore.save(next).catch(() => api.ui.confirm({ title: uiText('auto.432e860f10ff'), message: uiText('backup.properties.saveError'), actions: [{ label: uiText('auto.77dfd2135f4d'), value: 'close' }] }))
     }
-    const optionRow = (title: string, label: string, enabled: boolean, onToggle: (next: boolean) => void, field: 'trashPath' | 'logDirectory', placeholder: string, note: string | null, unset: { title: string; run: () => void }): ReturnType<typeof h> => {
+    const optionRow = (title: string, label: string, enabled: boolean, onToggle: (next: boolean) => void, field: 'trashPath' | 'logDirectory', placeholder: string, note: string | null, unset: { title: string; run: () => void }, glyph: ReturnType<typeof h>): ReturnType<typeof h> => {
       const value = (selectedProfile?.[field] ?? '').trim()
       return h(
         'div',
         { key: field, className: `backup-option${enabled ? '' : ' is-off'}` },
-        h('span', { className: 'backup-section-title' }, title),
+        revealButton(value, unset, glyph),
         h(
           'div',
-          { className: 'backup-path' },
-          h('input', {
-            type: 'checkbox',
-            className: 'backup-check',
-            title: label,
-            'aria-label': label,
-            checked: enabled,
-            onChange: (e: { target: HTMLInputElement }) => onToggle(e.target.checked)
-          }),
-          revealButton(value, unset),
-          h('span', { className: 'backup-path-text', title: value || placeholder }, value || placeholder)
+          { className: 'backup-option-main' },
+          h('span', { className: 'backup-option-title' }, title),
+          pathText(value || placeholder),
+          note ? h('span', { className: 'backup-note backup-note--danger', role: 'status' }, note) : null
         ),
-        note ? h('span', { className: 'backup-note backup-note--danger', role: 'status' }, note) : null
+        h('input', {
+          type: 'checkbox',
+          className: 'backup-check',
+          title: label,
+          'aria-label': label,
+          checked: enabled,
+          onChange: (e: { target: HTMLInputElement }) => onToggle(e.target.checked)
+        })
       )
     }
     const settingsButton = { title: uiText('auto.432e860f10ff'), run: openSettings }
@@ -453,7 +466,8 @@ export function createBackupPanel(api: ValleyPluginApi, view: { getSnapshot(): B
               'trashPath',
               uiText('backup.options.keepDeletedPlaceholder'),
               selectedProfile.noArchive ? uiText('backup.options.deletePermanently') : null,
-              archiveButton
+              archiveButton,
+              IconArchive
             ),
             optionRow(
               uiText('backup.options.logTitle'),
@@ -463,7 +477,8 @@ export function createBackupPanel(api: ValleyPluginApi, view: { getSnapshot(): B
               'logDirectory',
               uiText('backup.options.logPlaceholder'),
               null,
-              settingsButton
+              settingsButton,
+              IconFileText
             )
           )
         ]
@@ -475,8 +490,8 @@ export function createBackupPanel(api: ValleyPluginApi, view: { getSnapshot(): B
         const { disabled: _disabled, ...rest } = row
         return enabled ? rest : { ...rest, disabled: true }
       }) })
-    const pathRow = (path: string): ReturnType<typeof h> =>
-      h('div', { className: `backup-path${missingFolders.includes(path) ? ' is-missing' : ''}` }, revealButton(path), h('span', { className: 'backup-path-text', title: path }, path))
+    const pathRow = (path: string, glyph: ReturnType<typeof h>): ReturnType<typeof h> =>
+      h('div', { className: `backup-path${missingFolders.includes(path) ? ' is-missing' : ''}` }, revealButton(path, undefined, glyph), pathText(path))
 
     // Every source and destination of the profile, with its state from the current run.
     const foldersTitle = uiText('auto.19adc47be34b')
@@ -486,7 +501,8 @@ export function createBackupPanel(api: ValleyPluginApi, view: { getSnapshot(): B
           h(
             'div',
             { className: 'backup-rows' },
-            ...selectedRows.map((row) => {
+            ...folderEntries.map((entry) => {
+              const { row } = entry
               const source = row.source.trim()
               const destination = row.destination.trim()
               const name = row.name?.trim() || baseName(source)
@@ -508,12 +524,17 @@ export function createBackupPanel(api: ValleyPluginApi, view: { getSnapshot(): B
               const missing = !row.disabled && (missingFolders.includes(source) || missingFolders.includes(destination))
               const missingText = uiText('backup.folder.missing')
               const reason = missing ? missingText : m?.status === 'failed' || m?.status === 'skipped' ? m.message : undefined
+              const handle = reorder.getHandleProps(entry)
+              const moveLabel = uiText('backup.folder.move', { name })
               return h(
                 'div',
-                { key: `${source}→${destination}`, className: `backup-folder${row.disabled ? ' is-off' : ''}` },
+                { key: `${source}→${destination}`, ...reorder.getItemProps(entry), className: `backup-folder${row.disabled ? ' is-off' : ''}${folderEntries.length > 1 ? ' has-grip' : ''}` },
                 h(
                   'div',
                   { className: 'backup-folder-head' },
+                  folderEntries.length > 1
+                    ? h('button', { ...handle, type: 'button', className: `${handle.className ?? ''} backup-grip`, 'aria-label': moveLabel, title: moveLabel }, IconGrip)
+                    : null,
                   h('input', {
                     type: 'checkbox',
                     className: 'backup-check',
@@ -527,31 +548,16 @@ export function createBackupPanel(api: ValleyPluginApi, view: { getSnapshot(): B
                   meta ? h('span', { className: 'backup-row-meta' }, meta) : null,
                   m ? h('span', { className: `backup-row-icon${tone}` }, STATUS_ICON[m.status]) : null
                 ),
-                pathRow(source),
-                pathRow(destination),
+                pathRow(source, IconLaptop),
+                pathRow(destination, IconHardDrive),
                 reason ? h('span', { className: 'backup-folder-reason', title: reason }, reason) : null
               )
             })
-          )
+          ),
+          reorder.liveRegion
         ]
       : []
 
-    const setupText = uiText('auto.82f841dac7be')
-    const setupActionLabel = uiText('auto.bfc7470c583a')
-    const statusTab = profiles.length
-      ? [alertBanner, runButton, noFolderSelected ? h('span', { className: 'backup-note', role: 'status' }, uiText('backup.folder.noneSelected')) : null, scheduleLine, progressBar, phaseRow, ...optionRows, ...folderRows]
-      : [emptyState(setupText, btn(setupActionLabel, openSettings))]
-
-    // ---- Live log tab ------------------------------------------------------
-    const logTitle = uiText('auto.7e3112f57746')
-    const detailsTab = [
-      sectionHead(logTitle),
-      lines.length
-        ? h('pre', { ref: logRef, className: 'backup-log' }, lines.join('\n'))
-        : emptyState(uiText('auto.787035ed6c6d'))
-    ]
-
-    // ---- Recent tab: the run history ("time log") -------------------------
     const historyOutcome = (rec: HistoryRecord): { icon: ReturnType<typeof h>; tone: '' | ' is-ok' | ' is-bad'; label: string } => {
       if (rec.ok) {
         return {
@@ -577,6 +583,44 @@ export function createBackupPanel(api: ValleyPluginApi, view: { getSnapshot(): B
           : rec.reason || uiText('auto.09fef5d8d9a3')
       return { icon: IconX, tone: ' is-bad', label }
     }
+    // Before a run, the hero says how the profile's last run ended.
+    const lastRun = !outcomeText && status !== 'running' ? history.find((rec) => rec.profileId === selectedId) : undefined
+    const lastOutcome = lastRun ? historyOutcome(lastRun) : null
+    const lastRunRow = lastRun && lastOutcome
+      ? h(
+          'div',
+          { className: `backup-status${lastOutcome.tone === ' is-bad' ? ' is-failed' : ''}` },
+          lastOutcome.icon,
+          h('span', { title: lastOutcome.label }, lastOutcome.label),
+          h('span', { className: 'backup-status-meta' }, formatRelative(lastRun.startedAt, language, dateFormat))
+        )
+      : null
+    const hero = h(
+      'div',
+      { className: 'backup-hero' },
+      phaseRow ?? lastRunRow,
+      scheduleLine,
+      runButton,
+      noFolderSelected ? h('span', { className: 'backup-note', role: 'status' }, uiText('backup.folder.noneSelected')) : null,
+      progressBar
+    )
+
+    const setupText = uiText('auto.82f841dac7be')
+    const setupActionLabel = uiText('auto.bfc7470c583a')
+    const statusTab = profiles.length
+      ? [alertBanner, hero, ...optionRows, ...folderRows]
+      : [emptyState(setupText, btn(setupActionLabel, openSettings))]
+
+    // ---- Live log tab ------------------------------------------------------
+    const logTitle = uiText('auto.7e3112f57746')
+    const detailsTab = [
+      sectionHead(logTitle),
+      lines.length
+        ? h('pre', { ref: logRef, className: 'backup-log' }, lines.join('\n'))
+        : emptyState(uiText('auto.787035ed6c6d'))
+    ]
+
+    // ---- Recent tab: the run history ("time log") -------------------------
     const noRunsText = uiText('auto.f7aa648b33ac')
     const recentTab = [
       historyError ? h('p', { role: 'alert' }, historyError) : null,

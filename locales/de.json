@@ -147,6 +147,7 @@
   "backup.surface.stop": "Sicherung stoppen",
   "notifications.event.backup.waiting": "Backup wartet auf Laufwerk",
   "backup.folder.name": "Name des Ordnerpaars",
+  "backup.folder.move": "{{name}} verschieben",
   "backup.exclude.help": "Ordnerpfad relativ zur Quelle (nested/) oder Muster (*.tmp) eingeben und Enter drücken. Mit × eine Regel entfernen.",
   "notification.open": "Backup öffnen",
   "bookmark.view": "Sicherungsprofil",

@@ -323,6 +323,28 @@ describe('Backup schedule and stop', () => {
     await dispose()
   })
 
+  it('reorders folders from the sidebar and from Settings into the one saved order runs follow', async () => {
+    const { api } = createMockValleyApi({ manifest: { id: 'backup' }, settings: settingsWith({ mappings: [
+      { source: '/fixtures/ferns', destination: '/backups/ferns' },
+      { source: '', destination: '' },
+      { name: 'Mosses', source: '/fixtures/moss', destination: '/backups/moss' }
+    ] }) })
+    const sources = () => (api.settings.get().profiles as Array<{ mappings: Array<{ source: string }> }>)[0].mappings.map((mapping) => mapping.source)
+    const dispose = register(api)
+    const panel = render(React.createElement(viewOf(api, 'backup.panel')))
+    fireEvent.keyDown(await screen.findByRole('button', { name: 'Move Mosses' }), { key: 'ArrowUp' })
+    await waitFor(() => expect(sources()).toEqual(['/fixtures/moss', '', '/fixtures/ferns']))
+    expect(mirrorPlan(parseProfiles(api.settings.get())[0]).mappings.map((mapping) => mapping.source)).toEqual(['/fixtures/moss', '/fixtures/ferns'])
+    panel.unmount()
+
+    render(React.createElement(viewOf(api, 'backup.settings') as ComponentType<{ profileId?: string }>, { profileId: 'field' }))
+    expect(screen.getByRole('textbox', { name: 'Source 1' })).toHaveValue('/fixtures/moss')
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Move Mosses' }), { key: 'End' })
+    await waitFor(() => expect(sources()).toEqual(['', '/fixtures/ferns', '/fixtures/moss']))
+    expect(screen.getByRole('textbox', { name: 'Source 3' })).toHaveValue('/fixtures/moss')
+    await dispose()
+  })
+
   it('shows a missing folder unticked and leaves it out of a manual run without changing the saved tick', async () => {
     const { api } = createMockValleyApi({ manifest: { id: 'backup' }, settings: settingsWith({ mappings: [{ source: '/fixtures/ferns', destination: '/backups/ferns' }, { name: 'Mosses', source: '/fixtures/moss', destination: '/backups/moss' }] }) })
     api.backend.call = vi.fn(async (method: string) => method === 'missingFolders' ? ['/backups/ferns'] : undefined) as unknown as typeof api.backend.call

@@ -11,7 +11,8 @@ type SettingsViewState = { kind: 'list' } | { kind: 'profile'; id: string }
 export function createBackupSettings(api: ValleyPluginApi, profileStore: ReturnType<typeof createProfileStore>, icons: BackupIcons) {
   const React = api.React
   const h = React.createElement
-  const { IconChevronLeft, IconChevronRight, IconPlus, IconHardDrive } = icons
+  const { IconChevronLeft, IconChevronRight, IconPlus, IconHardDrive, IconGrip, IconTrash, IconLaptop } = icons
+  type Entry = { row: Row; index: number }
   const Exclusions = ({ row, onChange, index }: { row: Row; onChange: (exclude: string[]) => void; index: number }): ReturnType<typeof h> => {
     const { ChipsField, Row: SettingsRow } = api.ui.settings
     return h(SettingsRow, { title: uiText('auto.f4c16b17ee40'), description: uiText('backup.exclude.help') },
@@ -27,7 +28,7 @@ export function createBackupSettings(api: ValleyPluginApi, profileStore: ReturnT
     )
   }
   const SettingsView = ({ profileId }: { profileId?: string } = {}): ReturnType<typeof h> => {
-    const { Button, OsFolderField, Row: SettingsRow, Section, TextField, Toggle } =
+    const { Button, IconButton, OsFolderField, Row: SettingsRow, Section, TextField, Toggle, useReorderDrag } =
       api.ui.settings
     const profiles = React.useSyncExternalStore(profileStore.subscribe, profileStore.getSnapshot)
     const setProfiles = profileStore.setDraft
@@ -87,8 +88,7 @@ export function createBackupSettings(api: ValleyPluginApi, profileStore: ReturnT
       return true
     }
     const confirmRemoveRow = async (pi: number, ri: number): Promise<void> => {
-      const row = profiles[pi].rows[ri]
-      if (await confirmRemoval(row.name?.trim() || row.source.trim() || uiText('auto.4fe8252005e3', { p0: ri + 1 }))) removeRow(pi, ri)
+      if (await confirmRemoval(rowLabel(profiles[pi].rows[ri], ri))) removeRow(pi, ri)
     }
 
     const patchRow = (pi: number, ri: number, patch: Partial<Row>): void => {
@@ -109,6 +109,19 @@ export function createBackupSettings(api: ValleyPluginApi, profileStore: ReturnT
         return next
       })
     }
+    const rowLabel = (row: Row, ri: number): string => row.name?.trim() || row.source.trim() || uiText('auto.4fe8252005e3', { p0: ri + 1 })
+    // One order for the profile: the sidebar lists and runs the folders in the order set here.
+    const detailIndex = view.kind === 'profile' ? profiles.findIndex((profile) => profile.id === view.id) : -1
+    const entries: Entry[] = detailIndex >= 0 ? editableRows(profiles[detailIndex]).map((row, index) => ({ row, index })) : []
+    const reorder = useReorderDrag<Entry>({
+      items: entries,
+      getId: (entry) => String(entry.index),
+      getLabel: (entry) => rowLabel(entry.row, entry.index),
+      isDisabled: entries.length <= 1,
+      indicatorOnly: true,
+      onReorder: (next) => { if (detailIndex >= 0) patchProfilePersist(detailIndex, { rows: next.map((entry) => entry.row) }) }
+    })
+
     const addRow = (pi: number): void => {
       patchProfilePersist(pi, {
         rows: editableRows(profiles[pi]).concat(emptyRow())
@@ -119,17 +132,23 @@ export function createBackupSettings(api: ValleyPluginApi, profileStore: ReturnT
       patchProfilePersist(pi, { rows: profiles[pi].rows.filter((_, idx) => idx !== ri) })
     }
 
-    const folderCard = (pi: number, row: Row, ri: number): ReturnType<typeof h> =>
-      h(
+    const folderCard = (pi: number, entry: Entry): ReturnType<typeof h> => {
+      const { row, index: ri } = entry
+      const several = entries.length > 1
+      const handle = reorder.getHandleProps(entry)
+      const moveLabel = uiText('backup.folder.move', { name: rowLabel(row, ri) })
+      return h(
         'div',
         {
           key: String(ri),
+          ...reorder.getItemProps(entry),
           className: 'backup-settings-folder',
           'data-mapping-index': ri
         },
         h(
           'div',
           { className: 'backup-settings-card-head' },
+          several && h('button', { ...handle, type: 'button', className: `${handle.className ?? ''} backup-grip`, 'aria-label': moveLabel, title: moveLabel }, IconGrip),
           h(TextField, {
             value: row.name ?? '',
             placeholder: uiText('auto.4fe8252005e3', { p0: ri + 1 }),
@@ -138,20 +157,22 @@ export function createBackupSettings(api: ValleyPluginApi, profileStore: ReturnT
             onCommit: (value: string) => patchRowPersist(pi, ri, { name: value }),
             className: 'backup-settings-folder-name'
           }),
-          editableRows(profiles[pi]).length > 1 && h(
-            Button,
+          several && h(
+            IconButton,
             {
-              variant: 'danger',
+              variant: 'ghost',
               size: 'small',
+              className: 'backup-settings-remove-folder',
               onClick: () => void confirmRemoveRow(pi, ri),
-              'aria-label': `${uiText('auto.e963907dac5c')} ${ri + 1}`
+              ariaLabel: `${uiText('auto.e963907dac5c')} ${ri + 1}`,
+              title: uiText('auto.e963907dac5c')
             },
-            uiText('auto.e963907dac5c')
+            IconTrash
           )
         ),
         h(
           SettingsRow,
-          { title: uiText('auto.6da13addb000') },
+          { title: h('span', { className: 'backup-settings-path-title' }, IconLaptop, uiText('auto.6da13addb000')) },
           h(OsFolderField, {
             value: row.source,
             onChange: (value: string) => patchRow(pi, ri, { source: value }),
@@ -165,7 +186,7 @@ export function createBackupSettings(api: ValleyPluginApi, profileStore: ReturnT
         ),
         h(
           SettingsRow,
-          { title: uiText('auto.d42713493ca8') },
+          { title: h('span', { className: 'backup-settings-path-title' }, IconHardDrive, uiText('auto.d42713493ca8')) },
           h(OsFolderField, {
             value: row.destination,
             onChange: (value: string) => patchRow(pi, ri, { destination: value }),
@@ -179,6 +200,7 @@ export function createBackupSettings(api: ValleyPluginApi, profileStore: ReturnT
         ),
         h(Exclusions, { row, index: ri, onChange: (exclude: string[]) => patchRowPersist(pi, ri, { exclude }) })
       )
+    }
 
     const advancedField = (
       pi: number,
@@ -278,7 +300,8 @@ export function createBackupSettings(api: ValleyPluginApi, profileStore: ReturnT
             label: uiText('backup.retention.title')
           })
         ),
-        ...editableRows(profile).map((row, ri) => folderCard(pi, row, ri)),
+        h('div', { className: 'backup-settings-folders' }, ...entries.map((entry) => folderCard(pi, entry))),
+        reorder.liveRegion,
         h(
           Button,
           {
@@ -373,10 +396,7 @@ export function createBackupSettings(api: ValleyPluginApi, profileStore: ReturnT
         )
       )
 
-    if (view.kind === 'profile') {
-      const pi = profiles.findIndex((profile) => profile.id === view.id)
-      if (pi >= 0) return profileDetail(profiles[pi], pi)
-    }
+    if (detailIndex >= 0) return profileDetail(profiles[detailIndex], detailIndex)
     return profileList()
   }
 

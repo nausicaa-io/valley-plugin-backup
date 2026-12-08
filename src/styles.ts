@@ -21,20 +21,54 @@ const CSS = `
   gap: 14px;
 }
 .settings-section.backup-settings-list { gap: 0; }
+.backup-settings-folders { display: flex; flex-direction: column; gap: 10px; }
 .backup-settings-folder {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 12px 0 14px;
-  border-bottom: 1px solid var(--border-light);
+  gap: 4px;
+  padding: 10px 14px 6px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius);
 }
 .backup-settings-card-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
+  gap: var(--space-1);
+  padding-bottom: 4px;
 }
-.backup-settings-folder-name { max-width: 320px; min-width: 0; font-weight: var(--font-medium); }
+.backup-settings-card-head > .backup-grip { margin-left: -6px; }
+.backup-settings-folder-name { flex: 1 1 auto; max-width: 320px; min-width: 0; font-weight: var(--font-medium); }
+.backup-settings-remove-folder { margin-left: auto; }
+.backup-settings-remove-folder:hover:not(:disabled) { color: var(--negative-color); }
+.backup-settings-remove-folder svg { width: 14px; height: 14px; }
+.backup-settings-path-title { display: inline-flex; align-items: center; gap: var(--space-2); }
+.backup-settings-path-title svg { width: 14px; height: 14px; color: var(--text-tertiary); }
+.backup-settings-folder[data-reorder-active='true'] { opacity: 0.5; }
+.backup-settings-folder { --backup-drop-seam: -6px; }
+.backup-settings-folder[data-drop-position='before']::before { top: calc(var(--backup-drop-seam) + var(--drop-line, 2px) / 2 - var(--drop-knob, 8px) / 2); }
+.backup-settings-folder[data-drop-position='after']::before { bottom: calc(var(--backup-drop-seam) + var(--drop-line, 2px) / 2 - var(--drop-knob, 8px) / 2); }
+
+/* The host's path-list grip: a bare glyph, no box. */
+button.backup-grip {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  min-height: 22px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: grab;
+}
+button.backup-grip:hover:not(:disabled) { background: transparent; color: var(--title-color); }
+button.backup-grip:active { cursor: grabbing; }
+button.backup-grip:disabled { cursor: default; opacity: 0.4; }
+button.backup-grip svg { width: 14px; height: 14px; }
 .backup-settings-field { width: min(320px, 100%); }
 .backup-settings-add { align-self: flex-start; }
 .backup-settings-identity {
@@ -197,6 +231,17 @@ const CSS = `
 .backup-body--fill { overflow: hidden; }
 
 /* ---- Primary action ---------------------------------------------------- */
+.backup-hero {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  background: var(--surface-color-alt);
+}
+.backup-hero > * { min-width: 0; }
+
 .backup-run {
   display: flex;
   align-items: center;
@@ -308,12 +353,24 @@ const CSS = `
 .backup-status.is-done { color: var(--positive-color); }
 .backup-status.is-failed { color: var(--negative-color); }
 .backup-status span { min-width: 0; overflow-wrap: anywhere; }
+.backup-status > .backup-status-meta {
+  flex: none;
+  margin-left: auto;
+  font-size: var(--smaller-font-size);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
 .backup-status svg { width: 14px; height: 14px; flex: none; }
 
 /* ---- Checkbox + folder button + path rows ------------------------------ */
-.backup-options { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
-.backup-option { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
-.backup-option.is-off .backup-path-text { opacity: 0.6; }
+.backup-options { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.backup-option { display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding: 2px 0; }
+.backup-option-main { display: flex; flex-direction: column; gap: 1px; flex: 1 1 auto; min-width: 0; }
+.backup-option-title { font-size: var(--small-font-size); color: var(--title-color); }
+.backup-option .backup-reveal { width: 26px; height: 26px; margin-left: -4px; }
+.backup-option .backup-reveal svg { width: 15px; height: 15px; }
+.backup-option.is-off .backup-path-text,
+.backup-option.is-off .backup-option-title { opacity: 0.6; }
 .backup-check {
   position: relative;
   flex: none;
@@ -365,6 +422,8 @@ const CSS = `
 .backup-path-text {
   flex: 1 1 auto;
   min-width: 0;
+  direction: rtl;
+  text-align: left;
   font-size: var(--smaller-font-size);
   color: var(--text-tertiary);
   overflow: hidden;
@@ -374,6 +433,7 @@ const CSS = `
 /* The path rows' 22px button sits 3px left so its glyph centres under the checkbox
    and the path text lines up with the folder name. */
 .backup-folder {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -383,6 +443,26 @@ const CSS = `
 }
 .backup-rows > .backup-folder:first-child { border-top: none; padding-top: 0; }
 .backup-folder > .backup-path { margin-left: -3px; }
+.backup-folder.has-grip > .backup-path { margin-left: 14px; }
+.backup-folder.has-grip > .backup-folder-reason { padding-left: 40px; }
+.backup-folder-head > .backup-grip { margin: 0 -3px 0 -5px; }
+.backup-folder[data-reorder-active='true'] { opacity: 0.5; }
+.backup-folder { --backup-drop-seam: -1px; }
+.backup-folder[data-drop-position='before']::before { top: calc(var(--backup-drop-seam) + var(--drop-line, 2px) / 2 - var(--drop-knob, 8px) / 2); }
+.backup-folder[data-drop-position='after']::before { bottom: calc(var(--backup-drop-seam) + var(--drop-line, 2px) / 2 - var(--drop-knob, 8px) / 2); }
+.backup-folder[data-drop-position]::before,
+.backup-settings-folder[data-drop-position]::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: var(--drop-knob, 8px);
+  background:
+    radial-gradient(circle at calc(var(--drop-knob, 8px) / 2) 50%, var(--drop-indicator-color, var(--accent-color)) 0 calc(var(--drop-knob, 8px) / 2 - 0.5px), transparent calc(var(--drop-knob, 8px) / 2)) left center / var(--drop-knob, 8px) var(--drop-knob, 8px) no-repeat,
+    linear-gradient(var(--drop-indicator-color, var(--accent-color)), var(--drop-indicator-color, var(--accent-color))) right center / calc(100% - var(--drop-knob, 8px) / 2) var(--drop-line, 2px) no-repeat;
+  pointer-events: none;
+  z-index: 1;
+}
 .backup-path.is-missing .backup-path-text { color: var(--negative-color); }
 .backup-folder-head { display: flex; align-items: center; gap: 7px; min-width: 0; min-height: 22px; }
 .backup-folder-head .backup-row-label { flex: 1 1 auto; min-width: 0; }
