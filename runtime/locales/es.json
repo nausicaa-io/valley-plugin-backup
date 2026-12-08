@@ -147,6 +147,7 @@
   "backup.surface.stop": "Detener copia de seguridad",
   "notifications.event.backup.waiting": "La copia de seguridad espera la unidad",
   "backup.folder.name": "Nombre del par de carpetas",
+  "backup.folder.move": "Mover {{name}}",
   "backup.exclude.help": "Escribe una ruta de carpeta relativa al origen (nested/) o un patrón (*.tmp) y pulsa Enter. Usa × para quitar una regla.",
   "notification.open": "Abrir copia de seguridad",
   "bookmark.view": "Perfil de copia",

@@ -147,6 +147,7 @@
   "backup.surface.stop": "Arrêter la sauvegarde",
   "notifications.event.backup.waiting": "Sauvegarde en attente du disque",
   "backup.folder.name": "Nom de la paire de dossiers",
+  "backup.folder.move": "Déplacer {{name}}",
   "backup.exclude.help": "Saisir un chemin de dossier relatif à la source (nested/) ou un motif (*.tmp), puis appuyer sur Entrée. Utiliser × pour retirer une règle.",
   "notification.open": "Ouvrir la sauvegarde",
   "bookmark.view": "Profil de sauvegarde",

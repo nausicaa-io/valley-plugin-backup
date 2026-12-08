@@ -147,6 +147,7 @@
   "backup.surface.stop": "停止备份",
   "notifications.event.backup.waiting": "备份正在等待驱动器",
   "backup.folder.name": "文件夹对名称",
+  "backup.folder.move": "移动 {{name}}",
   "backup.exclude.help": "输入相对于源文件夹的文件夹路径（nested/）或匹配模式（*.tmp），然后按 Enter。使用 × 删除规则。",
   "notification.open": "打开备份",
   "bookmark.view": "备份配置",

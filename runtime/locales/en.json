@@ -147,6 +147,7 @@
   "backup.surface.stop": "Stop backup",
   "notifications.event.backup.waiting": "Backup waiting for drive",
   "backup.folder.name": "Folder pair name",
+  "backup.folder.move": "Move {{name}}",
   "backup.exclude.help": "Enter a folder path relative to Source (nested/) or a pattern (*.tmp), then press Enter. Use × to remove a rule.",
   "notification.open": "Open backup",
   "bookmark.view": "Backup profile",
