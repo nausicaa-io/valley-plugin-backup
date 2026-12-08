@@ -70,7 +70,7 @@ button.backup-grip:active { cursor: grabbing; }
 button.backup-grip:disabled { cursor: default; opacity: 0.4; }
 button.backup-grip svg { width: 14px; height: 14px; }
 .backup-settings-field { width: min(320px, 100%); }
-.backup-settings-add { align-self: flex-start; }
+.backup-settings-add { align-self: stretch; width: 100%; min-height: 34px; justify-content: center; }
 .backup-settings-identity {
   display: flex;
   align-items: center;
