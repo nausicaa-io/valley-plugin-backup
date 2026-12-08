@@ -5,6 +5,15 @@ import { uiText } from './localization'
 
 const emptyRow = (): Row => ({ source: '', destination: '', exclude: [] })
 const editableRows = (profile: Profile): Row[] => profile.rows.length ? profile.rows : [emptyRow()]
+const withProfile = (list: Profile[], pi: number, patch: Partial<Profile>): Profile[] =>
+  list.map((profile, idx) => (idx === pi ? { ...profile, ...patch } : profile))
+const withRow = (list: Profile[], pi: number, ri: number, patch: Partial<Row>): Profile[] =>
+  list.map((profile, idx) => idx === pi ? { ...profile, rows: editableRows(profile).map((row, rowIndex) => rowIndex === ri ? { ...row, ...patch } : row) } : profile)
+
+/** Saves edited profiles; a failed save is reported through the host dialog. */
+export const saveProfiles = (api: ValleyPluginApi, profileStore: ReturnType<typeof createProfileStore>, next: Profile[]): void => {
+  void profileStore.save(next).catch(() => api.ui.confirm({ title: uiText('auto.432e860f10ff'), message: uiText('backup.properties.saveError'), actions: [{ label: uiText('auto.77dfd2135f4d'), value: 'close' }] }))
+}
 
 type SettingsViewState = { kind: 'list' } | { kind: 'profile'; id: string }
 
@@ -35,20 +44,17 @@ export function createBackupSettings(api: ValleyPluginApi, profileStore: ReturnT
     const [view, setView] = React.useState<SettingsViewState>(profileId ? { kind: 'profile', id: profileId } : { kind: 'list' })
     React.useEffect(() => { if (profileId) setView({ kind: 'profile', id: profileId }) }, [profileId])
 
-    const persist = (next: Profile[]): void => {
-      void profileStore.save(next).catch(() => api.ui.confirm({ title: uiText('auto.432e860f10ff'), message: uiText('backup.properties.saveError'), actions: [{ label: uiText('auto.77dfd2135f4d'), value: 'close' }] }))
-    }
-
-    const patchProfile = (pi: number, patch: Partial<Profile>): void => {
-      setProfiles((prev) => prev.map((p, idx) => (idx === pi ? { ...p, ...patch } : p)))
-    }
-    const patchProfilePersist = (pi: number, patch: Partial<Profile>): void => {
+    const persist = (next: Profile[]): void => saveProfiles(api, profileStore, next)
+    const commit = (update: (prev: Profile[]) => Profile[]): void => {
       setProfiles((prev) => {
-        const next = prev.map((p, idx) => (idx === pi ? { ...p, ...patch } : p))
+        const next = update(prev)
         persist(next)
         return next
       })
     }
+
+    const patchProfile = (pi: number, patch: Partial<Profile>): void => setProfiles((prev) => withProfile(prev, pi, patch))
+    const patchProfilePersist = (pi: number, patch: Partial<Profile>): void => commit((prev) => withProfile(prev, pi, patch))
     const addProfile = (): void => {
       const profile: Profile = {
         id: genId(),
@@ -63,13 +69,7 @@ export function createBackupSettings(api: ValleyPluginApi, profileStore: ReturnT
       persist(next)
       setView({ kind: 'profile', id: profile.id })
     }
-    const removeProfile = (pi: number): void => {
-      setProfiles((prev) => {
-        const next = prev.filter((_, idx) => idx !== pi)
-        persist(next)
-        return next
-      })
-    }
+    const removeProfile = (pi: number): void => commit((prev) => prev.filter((_, idx) => idx !== pi))
     // Deleting a profile or a folder pair drops configuration that cannot be
     // undone from here — ask through the host's confirmation dialog first.
     const confirmRemoval = async (name: string): Promise<boolean> =>
@@ -91,24 +91,8 @@ export function createBackupSettings(api: ValleyPluginApi, profileStore: ReturnT
       if (await confirmRemoval(rowLabel(profiles[pi].rows[ri], ri))) removeRow(pi, ri)
     }
 
-    const patchRow = (pi: number, ri: number, patch: Partial<Row>): void => {
-      setProfiles((prev) => prev.map((profile, idx) =>
-        idx === pi
-          ? { ...profile, rows: editableRows(profile).map((row, rowIndex) => rowIndex === ri ? { ...row, ...patch } : row) }
-          : profile
-      ))
-    }
-    const patchRowPersist = (pi: number, ri: number, patch: Partial<Row>): void => {
-      setProfiles((prev) => {
-        const next = prev.map((profile, idx) =>
-          idx === pi
-            ? { ...profile, rows: editableRows(profile).map((row, rowIndex) => rowIndex === ri ? { ...row, ...patch } : row) }
-            : profile
-        )
-        persist(next)
-        return next
-      })
-    }
+    const patchRow = (pi: number, ri: number, patch: Partial<Row>): void => setProfiles((prev) => withRow(prev, pi, ri, patch))
+    const patchRowPersist = (pi: number, ri: number, patch: Partial<Row>): void => commit((prev) => withRow(prev, pi, ri, patch))
     const rowLabel = (row: Row, ri: number): string => row.name?.trim() || row.source.trim() || uiText('auto.4fe8252005e3', { p0: ri + 1 })
     // One order for the profile: the sidebar lists and runs the folders in the order set here.
     const detailIndex = view.kind === 'profile' ? profiles.findIndex((profile) => profile.id === view.id) : -1

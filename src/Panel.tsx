@@ -8,6 +8,7 @@ import { parseProfiles, reorderRows, str, type createProfileStore, type Profile,
 import { uiText } from './localization'
 import { RUN_INTERRUPTED, RUN_STOPPED } from './commands'
 import { formatBytes, formatCount, formatDuration, formatUpcoming } from './format'
+import { saveProfiles } from './Settings'
 
 export type BackupView = { profileId: string; tab: 'status' | 'details' | 'recent' }
 type Tab = BackupView['tab']
@@ -426,8 +427,7 @@ export function createBackupPanel(api: ValleyPluginApi, view: { getSnapshot(): B
 
     // What happens to replaced files and to the run's log, for the selected profile.
     const patchSelected = (patch: Partial<Profile>): void => {
-      const next = profileStore.getSnapshot().map((p) => (p.id === selectedId ? { ...p, ...patch } : p))
-      void profileStore.save(next).catch(() => api.ui.confirm({ title: uiText('auto.432e860f10ff'), message: uiText('backup.properties.saveError'), actions: [{ label: uiText('auto.77dfd2135f4d'), value: 'close' }] }))
+      saveProfiles(api, profileStore, profileStore.getSnapshot().map((p) => (p.id === selectedId ? { ...p, ...patch } : p)))
     }
     const optionRow = (title: string, label: string, enabled: boolean, onToggle: (next: boolean) => void, field: 'trashPath' | 'logDirectory', placeholder: string, note: string | null, unset: { title: string; run: () => void }, glyph: ReturnType<typeof h>): ReturnType<typeof h> => {
       const value = (selectedProfile?.[field] ?? '').trim()
