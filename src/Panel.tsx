@@ -357,7 +357,7 @@ export function createBackupPanel(api: ValleyPluginApi, view: { getSnapshot(): B
     const runButton = status === 'running'
       ? h(
           'button',
-          { className: 'backup-run backup-run--stop', onClick: () => state.stop(), title: uiText('backup.action.stopHint') },
+          { className: 'backup-run', onClick: () => state.stop(), title: uiText('backup.action.stopHint') },
           IconStop,
           uiText('backup.action.stop')
         )
