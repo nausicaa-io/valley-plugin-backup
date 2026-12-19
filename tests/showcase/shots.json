@@ -1,0 +1,131 @@
+{
+  "realm": "preview",
+  "viewport": {
+    "width": 1600,
+    "height": 1000,
+    "deviceScaleFactor": 1
+  },
+  "themes": [
+    "dark",
+    "light"
+  ],
+  "shots": [
+    {
+      "name": "panel",
+      "alt": "The Backup panel after a run: Done, 1988 copied and 8 archived in 1 sec, the next nightly backup at 02:00, and five folder pairs mirrored to the Studio Backup drive, each with its archived count",
+      "steps": [
+        "key:Escape",
+        "key:Escape",
+        "cmd:file:open|{\"path\":\"Studio/Backup routine.md\"}",
+        "side:backup",
+        "close:left",
+        "drag:.sidebar-resizer|470",
+        "click:backup|[aria-label=\"Backup profile\"]||left_sidebar",
+        "wait:600",
+        "hclick:.ctx-menu-copy|Studio backup",
+        "wait:1200",
+        "click:backup|[aria-label=\"Status\"]||left_sidebar",
+        "peval:backup|(()=>{if(document.querySelector('.is-done'))return 'already';const b=[...document.querySelectorAll('button.backup-run')].find(x=>x.textContent.includes('Backup now'));if(!b)return 'nobutton';b.click();return 'started'})()|left_sidebar",
+        "wait:9000",
+        "blur:backup|left_sidebar",
+        "eval:(()=>{document.querySelectorAll('.notification-dismiss').forEach(b=>b.click());return true})()",
+        "wait:600",
+        "feval:(()=>{let n=0;const B='/Users/[^/]+/Developer/valley/ValleyApp/testEnvironments/runs/[^/]+/realm';const R=[[new RegExp(B+'/\\.backup-drive','g'),'/Volumes'],[new RegExp(B+'/\\.studio-home','g'),'/Users/studio'],[new RegExp(B,'g'),'/Users/studio/Documents/Studio']];const f=s=>{let t=s;for(const [a,b] of R)t=t.replace(a,b);return t};const walk=root=>{const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let x;while((x=w.nextNode())){const t=f(x.nodeValue);if(t!==x.nodeValue){x.nodeValue=t;n++}}for(const e of root.querySelectorAll('*')){const ti=e.getAttribute('title');if(ti){const t=f(ti);if(t!==ti){e.setAttribute('title',t);n++}}if((e.tagName==='INPUT')&&typeof e.value==='string'){const t=f(e.value);if(t!==e.value){e.value=t;n++}}if(e.shadowRoot)walk(e.shadowRoot);if(e.tagName==='IFRAME'){try{if(e.contentDocument&&e.contentDocument.body)walk(e.contentDocument.body)}catch(_){}}}};walk(document.body);return n})()"
+      ]
+    },
+    {
+      "name": "log",
+      "alt": "The Live log at the end of the run: the files copied from the Studio folder, its OK line with copied and archived counts, and the session summary",
+      "steps": [
+        "key:Escape",
+        "key:Escape",
+        "cmd:file:open|{\"path\":\"Studio/Backup routine.md\"}",
+        "side:backup",
+        "close:left",
+        "drag:.sidebar-resizer|470",
+        "click:backup|[aria-label=\"Backup profile\"]||left_sidebar",
+        "wait:600",
+        "hclick:.ctx-menu-copy|Studio backup",
+        "wait:1200",
+        "click:backup|[aria-label=\"Live log\"]||left_sidebar",
+        "wait:800",
+        "peval:backup|(()=>{const l=document.querySelector('.backup-log');if(!l)return null;l.scrollTop=l.scrollHeight;return true})()|left_sidebar",
+        "wait:400",
+        "blur:backup|left_sidebar",
+        "eval:(()=>{document.querySelectorAll('.notification-dismiss').forEach(b=>b.click());return true})()",
+        "wait:600",
+        "feval:(()=>{let n=0;const B='/Users/[^/]+/Developer/valley/ValleyApp/testEnvironments/runs/[^/]+/realm';const R=[[new RegExp(B+'/\\.backup-drive','g'),'/Volumes'],[new RegExp(B+'/\\.studio-home','g'),'/Users/studio'],[new RegExp(B,'g'),'/Users/studio/Documents/Studio']];const f=s=>{let t=s;for(const [a,b] of R)t=t.replace(a,b);return t};const walk=root=>{const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let x;while((x=w.nextNode())){const t=f(x.nodeValue);if(t!==x.nodeValue){x.nodeValue=t;n++}}for(const e of root.querySelectorAll('*')){const ti=e.getAttribute('title');if(ti){const t=f(ti);if(t!==ti){e.setAttribute('title',t);n++}}if((e.tagName==='INPUT')&&typeof e.value==='string'){const t=f(e.value);if(t!==e.value){e.value=t;n++}}if(e.shadowRoot)walk(e.shadowRoot);if(e.tagName==='IFRAME'){try{if(e.contentDocument&&e.contentDocument.body)walk(e.contentDocument.body)}catch(_){}}}};walk(document.body);return n})()"
+      ]
+    },
+    {
+      "name": "history",
+      "alt": "Recent backups: nightly scheduled runs with their duration and counts, a manual Offsite copy, a stopped run and a failed run",
+      "steps": [
+        "key:Escape",
+        "key:Escape",
+        "cmd:file:open|{\"path\":\"Studio/Backup routine.md\"}",
+        "side:backup",
+        "close:left",
+        "drag:.sidebar-resizer|470",
+        "click:backup|[aria-label=\"Backup profile\"]||left_sidebar",
+        "wait:600",
+        "hclick:.ctx-menu-copy|Studio backup",
+        "wait:1200",
+        "click:backup|[aria-label=\"Recent backups\"]||left_sidebar",
+        "wait:800",
+        "blur:backup|left_sidebar",
+        "eval:(()=>{document.querySelectorAll('.notification-dismiss').forEach(b=>b.click());return true})()",
+        "wait:600",
+        "feval:(()=>{let n=0;const B='/Users/[^/]+/Developer/valley/ValleyApp/testEnvironments/runs/[^/]+/realm';const R=[[new RegExp(B+'/\\.backup-drive','g'),'/Volumes'],[new RegExp(B+'/\\.studio-home','g'),'/Users/studio'],[new RegExp(B,'g'),'/Users/studio/Documents/Studio']];const f=s=>{let t=s;for(const [a,b] of R)t=t.replace(a,b);return t};const walk=root=>{const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let x;while((x=w.nextNode())){const t=f(x.nodeValue);if(t!==x.nodeValue){x.nodeValue=t;n++}}for(const e of root.querySelectorAll('*')){const ti=e.getAttribute('title');if(ti){const t=f(ti);if(t!==ti){e.setAttribute('title',t);n++}}if((e.tagName==='INPUT')&&typeof e.value==='string'){const t=f(e.value);if(t!==e.value){e.value=t;n++}}if(e.shadowRoot)walk(e.shadowRoot);if(e.tagName==='IFRAME'){try{if(e.contentDocument&&e.contentDocument.body)walk(e.contentDocument.body)}catch(_){}}}};walk(document.body);return n})()"
+      ]
+    },
+    {
+      "name": "profiles",
+      "alt": "The profile menu of the panel: Studio backup, Offsite copy and Manage profiles",
+      "steps": [
+        "key:Escape",
+        "key:Escape",
+        "cmd:file:open|{\"path\":\"Studio/Backup routine.md\"}",
+        "side:backup",
+        "close:left",
+        "drag:.sidebar-resizer|470",
+        "click:backup|[aria-label=\"Backup profile\"]||left_sidebar",
+        "wait:600",
+        "hclick:.ctx-menu-copy|Studio backup",
+        "wait:1200",
+        "click:backup|[aria-label=\"Status\"]||left_sidebar",
+        "click:backup|[aria-label=\"Backup profile\"]||left_sidebar",
+        "wait:800",
+        "eval:(()=>{document.querySelectorAll('.notification-dismiss').forEach(b=>b.click());return true})()",
+        "wait:600",
+        "feval:(()=>{let n=0;const B='/Users/[^/]+/Developer/valley/ValleyApp/testEnvironments/runs/[^/]+/realm';const R=[[new RegExp(B+'/\\.backup-drive','g'),'/Volumes'],[new RegExp(B+'/\\.studio-home','g'),'/Users/studio'],[new RegExp(B,'g'),'/Users/studio/Documents/Studio']];const f=s=>{let t=s;for(const [a,b] of R)t=t.replace(a,b);return t};const walk=root=>{const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let x;while((x=w.nextNode())){const t=f(x.nodeValue);if(t!==x.nodeValue){x.nodeValue=t;n++}}for(const e of root.querySelectorAll('*')){const ti=e.getAttribute('title');if(ti){const t=f(ti);if(t!==ti){e.setAttribute('title',t);n++}}if((e.tagName==='INPUT')&&typeof e.value==='string'){const t=f(e.value);if(t!==e.value){e.value=t;n++}}if(e.shadowRoot)walk(e.shadowRoot);if(e.tagName==='IFRAME'){try{if(e.contentDocument&&e.contentDocument.body)walk(e.contentDocument.body)}catch(_){}}}};walk(document.body);return n})()"
+      ]
+    },
+    {
+      "name": "settings",
+      "alt": "The profile editor in Settings: profile name, archive folder, log folder, master log file, archive clean-up and the first folder pair",
+      "steps": [
+        "key:Escape",
+        "key:Escape",
+        "cmd:file:open|{\"path\":\"Studio/Backup routine.md\"}",
+        "side:backup",
+        "close:left",
+        "drag:.sidebar-resizer|470",
+        "click:backup|[aria-label=\"Backup profile\"]||left_sidebar",
+        "wait:600",
+        "hclick:.ctx-menu-copy|Studio backup",
+        "wait:1200",
+        "click:backup|[aria-label=\"Status\"]||left_sidebar",
+        "trycmd:settings:open|{\"pageId\":\"plugin:backup\"}",
+        "wait:4000",
+        "aeval:(()=>{const r=document.querySelector('[data-profile-id=studio]');if(!r)return null;r.click();return 'ok'})()",
+        "wait:1200",
+        "aeval:(()=>{const c=[...document.querySelectorAll('*')].find(e=>e.children.length===0&&e.textContent.trim()==='Profile name');if(!c)return null;c.scrollIntoView({block:'start'});let p=c.parentElement;while(p&&p.scrollHeight<=p.clientHeight)p=p.parentElement;if(p)p.scrollTop-=16;return 'ok'})()",
+        "wait:600",
+        "eval:(()=>{document.querySelectorAll('.notification-dismiss').forEach(b=>b.click());return true})()",
+        "wait:600",
+        "feval:(()=>{let n=0;const B='/Users/[^/]+/Developer/valley/ValleyApp/testEnvironments/runs/[^/]+/realm';const R=[[new RegExp(B+'/\\.backup-drive','g'),'/Volumes'],[new RegExp(B+'/\\.studio-home','g'),'/Users/studio'],[new RegExp(B,'g'),'/Users/studio/Documents/Studio']];const f=s=>{let t=s;for(const [a,b] of R)t=t.replace(a,b);return t};const walk=root=>{const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let x;while((x=w.nextNode())){const t=f(x.nodeValue);if(t!==x.nodeValue){x.nodeValue=t;n++}}for(const e of root.querySelectorAll('*')){const ti=e.getAttribute('title');if(ti){const t=f(ti);if(t!==ti){e.setAttribute('title',t);n++}}if((e.tagName==='INPUT')&&typeof e.value==='string'){const t=f(e.value);if(t!==e.value){e.value=t;n++}}if(e.shadowRoot)walk(e.shadowRoot);if(e.tagName==='IFRAME'){try{if(e.contentDocument&&e.contentDocument.body)walk(e.contentDocument.body)}catch(_){}}}};walk(document.body);return n})()"
+      ]
+    }
+  ]
+}
