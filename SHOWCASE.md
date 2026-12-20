@@ -1,5 +1,7 @@
 # Backup
 
+## Mirrored backups with a full archive
+
 Mirror your realm and other folders to a backup drive, keep every changed or deleted file in an archive, and follow each run in the Backup panel.
 
 ![The Backup panel after a run: Done, 1988 copied and 8 archived in 1 sec, the next nightly backup at 02:00, and five folder pairs mirrored to the Studio Backup drive, each with its archived count](gallery/dark/panel.png)
